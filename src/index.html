@@ -79,7 +79,12 @@
   .sidebar-tab:hover { color: var(--accent); }
   .sidebar-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
   .sidebar-panel { flex: 1; overflow-y: auto; }
-  .sidebar-panel.hidden { display: none; }
+  .sidebar-panel.hidden, .sidebar-panel.hidden * { display: none !important; }
+  #panel-files { display: flex; flex-direction: column; overflow: hidden; }
+  #panel-files .upload-zone { flex-shrink: 0; }
+  #panel-files .file-header { flex-shrink: 0; }
+  #panel-files .file-summary { flex-shrink: 0; border-top: 1px solid var(--border); }
+  .file-list-wrapper { flex: 1; overflow-y: auto; overflow-x: hidden; }
 
   /* ===== Upload ===== */
   .upload-zone {
@@ -126,6 +131,8 @@
   .copy-badge { background: var(--warning-light); color: var(--warning); padding: 1px 6px; border-radius: 3px; font-size: 10px; font-weight: 700; }
   .amt-badge { background: var(--success-light); color: var(--success); padding: 1px 6px; border-radius: 3px; font-size: 10px; font-weight: 700; }
   .rot-badge { font-size: 10px; color: var(--accent); font-weight: 700; }
+  .invoice-type-special { background: rgba(147, 51, 234, 0.15); color: #9333ea; padding: 1px 6px; border-radius: 3px; font-size: 10px; font-weight: 700; }
+  .invoice-type-normal { background: rgba(59, 130, 246, 0.15); color: #3b82f6; padding: 1px 6px; border-radius: 3px; font-size: 10px; font-weight: 700; }
   .file-summary {
     padding: 10px 12px; border-top: 1px solid var(--border); background: var(--surface2);
     font-size: 12px; display: flex; align-items: center; justify-content: space-between;
@@ -296,7 +303,9 @@
           <button class="ib danger" onclick="deleteSelected()" title="删除">🗑</button>
         </div>
       </div>
-      <div id="fileList"></div>
+      <div class="file-list-wrapper">
+        <div id="fileList"></div>
+      </div>
       <div class="file-summary" id="amountSummary" style="display:none"></div>
     </div>
 
@@ -513,7 +522,7 @@
 // =====================================================
 // App Version
 // =====================================================
-const APP_VERSION = 'v1.2.1';
+const APP_VERSION = 'v1.2.2';
 
 // Update title immediately (before DOMContentLoaded)
 document.title = '电子发票批量打印工具 ' + APP_VERSION;
@@ -959,12 +968,12 @@ function loadFile(file) {
             includeMarkedContent: false,
             disableCombineTextItems: true
           });
-          var amount = extractInvoiceAmount(textContent);
+          var result = extractInvoiceAmount(textContent);
           results.push({
             id: id+'_p'+p,
             name: pdf.numPages>1 ? file.name.replace(/\.pdf$/i,'')+'_第'+p+'页.pdf' : file.name,
             size: file.size, type:'pdf', checked:true, previewUrl,
-            copies:1, rotation:0, note:'', amount:amount, img:null,
+            copies:1, rotation:0, note:'', amount:result.amount, invoiceType:result.invoiceType, img:null,
             ow:vp.width, oh:vp.height
           });
         }
@@ -984,7 +993,7 @@ function loadFile(file) {
         await new Promise(r => { img.onload = r; });
         resolve({
           id, name:file.name, size:file.size, type:ext, checked:true,
-          previewUrl:e.target.result, copies:1, rotation:0, note:'', amount:0, img,
+          previewUrl:e.target.result, copies:1, rotation:0, note:'', amount:0, invoiceType:'', img,
           ow:img.naturalWidth, oh:img.naturalHeight
         });
       };
@@ -1028,16 +1037,17 @@ function loadFileFromDataUrl(name, dataUrl, size, ext, filePath) {
                 id: id+'_p'+(p+1),
                 name: pages.length>1 ? name.replace(/\.pdf$/i,'')+'_第'+(p+1)+'页.pdf' : name,
                 size: size, type:'pdf', checked:true, previewUrl: pg.imageDataUrl,
-                copies:1, rotation:0, note:'', amount:0, img,
+                copies:1, rotation:0, note:'', amount:0, invoiceType:'', img,
                 ow:img.naturalWidth, oh:img.naturalHeight
               });
             }
             // Try to auto-extract amounts via PDF.js text extraction
             if (dataUrl) {
               try {
-                var amounts = await tryExtractPdfAmounts(dataUrl, pages.length);
-                for (var k = 0; k < amounts.length && k < results.length; k++) {
-                  if (amounts[k] > 0) results[k].amount = amounts[k];
+                var extractResults = await tryExtractPdfAmounts(dataUrl, pages.length);
+                for (var k = 0; k < extractResults.length && k < results.length; k++) {
+                  if (extractResults[k].amount > 0) results[k].amount = extractResults[k].amount;
+                  if (extractResults[k].invoiceType) results[k].invoiceType = extractResults[k].invoiceType;
                 }
               } catch(e) { console.warn('[金额提取] WinRT路径PDF.js提取失败:', e); }
             }
@@ -1121,12 +1131,12 @@ function loadPdfFromDataUrl(name, dataUrl, size, id, resolve) {
         includeMarkedContent: false,
         disableCombineTextItems: true
       });
-      var amount = extractInvoiceAmount(textContent);
+      var result = extractInvoiceAmount(textContent);
       results.push({
         id: id+'_p'+p,
         name: pdf.numPages>1 ? name.replace(/\.pdf$/i,'')+'_第'+p+'页.pdf' : name,
         size: size, type:'pdf', checked:true, previewUrl,
-        copies:1, rotation:0, note:'', amount:amount, img:null,
+        copies:1, rotation:0, note:'', amount:result.amount, invoiceType:result.invoiceType, img:null,
         ow:vp.width, oh:vp.height
       });
     }
@@ -1152,12 +1162,13 @@ function dataUrlToUint8Array(dataUrl) {
 // =====================================================
 
 // Parse amount from PDF.js text content
+// Returns { amount: number, invoiceType: string }
 function extractInvoiceAmount(textContent) {
   console.log('[Invoice Amount Detection] Starting extraction...');
   
   if (!textContent || !textContent.items || !textContent.items.length) {
     console.log('[Invoice Amount Detection] No text content found');
-    return 0;
+    return { amount: 0, invoiceType: '' };
   }
   
   var fullText = textContent.items.map(function(item) { return item.str; }).join(' ');
@@ -1194,10 +1205,12 @@ function extractInvoiceAmount(textContent) {
       var num = parseFloat(match[1].replace(/[,，]/g, ''));
       console.log('[Invoice Amount Detection] Extracted number:', num);
       if (!isNaN(num) && num > 0) {
-        var result = Math.round(num * 100) / 100;
-        console.log('[Invoice Amount Detection] Final result:', result);
-        return result;
-      }
+      var result = Math.round(num * 100) / 100;
+      console.log('[Invoice Amount Detection] Final result:', result);
+      // Detect invoice type
+      var invoiceType = detectInvoiceType(fullText);
+      return { amount: result, invoiceType: invoiceType };
+    }
     }
   }
   
@@ -1218,14 +1231,31 @@ function extractInvoiceAmount(textContent) {
     // Take the largest amount (usually the total/价税合计)
     var maxAmount = Math.round(Math.max.apply(null, allAmounts) * 100) / 100;
     console.log('[Invoice Amount Detection] Fallback succeeded! Largest ¥ amount:', maxAmount);
-    return maxAmount;
+    var invoiceType = detectInvoiceType(fullText);
+    return { amount: maxAmount, invoiceType: invoiceType };
   }
   
   console.log('[Invoice Amount Detection] No amount found, returning 0');
-  return 0;
+  
+  // Detect invoice type
+  var invoiceType = detectInvoiceType(fullText);
+  
+  return { amount: 0, invoiceType: invoiceType };
+}
+
+// Detect invoice type from full text
+function detectInvoiceType(fullText) {
+  // Priority: 专票 > 普票
+  if (fullText.includes('电子发票(增值税专用发票)') || fullText.includes('增值税专用发票')) {
+    return '专票';
+  } else if (fullText.includes('电子发票（普通发票）') || fullText.includes('普通发票')) {
+    return '普票';
+  }
+  return '';
 }
 
 // Extract amounts from all pages of a PDF (via data URL)
+// Returns array of { amount: number, invoiceType: string }
 async function tryExtractPdfAmounts(dataUrl, pageCount) {
   console.log('[PDF Amount Extraction] Starting extraction for', pageCount, 'pages');
   
@@ -1251,19 +1281,19 @@ async function tryExtractPdfAmounts(dataUrl, pageCount) {
     
     console.log('[PDF Amount Extraction] PDF loaded successfully, pages:', pdf.numPages);
     
-    var amounts = [];
+    var results = [];
     for (var p = 1; p <= pdf.numPages; p++) {
       console.log('[PDF Amount Extraction] Processing page', p, '/', pdf.numPages);
       var page = await pdf.getPage(p);
       var textContent = await page.getTextContent();
       console.log('[PDF Amount Extraction] Page', p, 'text items:', textContent.items ? textContent.items.length : 0);
-      var amount = extractInvoiceAmount(textContent);
-      amounts.push(amount);
-      console.log('[PDF Amount Extraction] Page', p, 'extracted amount:', amount);
+      var result = extractInvoiceAmount(textContent);
+      results.push({ amount: result.amount, invoiceType: result.invoiceType });
+      console.log('[PDF Amount Extraction] Page', p, 'extracted amount:', result.amount, ', type:', result.invoiceType);
     }
     
-    console.log('[PDF Amount Extraction] Completed, amounts:', amounts);
-    return amounts;
+    console.log('[PDF Amount Extraction] Completed, results:', results);
+    return results;
   } catch(e) {
     console.error('[PDF Amount Extraction] PDF文字提取失败:', e);
     console.error('[PDF Amount Extraction] Error stack:', e.stack);
@@ -1296,10 +1326,11 @@ function renderFileList() {
     const cb = f.copies>1?`<span class="copy-badge">${f.copies}份</span>`:'';
     const rb = f.rotation?`<span class="rot-badge">${f.rotation}°</span>`:'';
     const ab = f.amount>0?`<span class="amt-badge">¥${f.amount.toFixed(2)}</span>`:'';
+    const tb = f.invoiceType?`<span class="${f.invoiceType==='专票'?'invoice-type-special':'invoice-type-normal'}">${f.invoiceType}</span>`:'';
     return `<div class="file-item" draggable="true" ondragstart="dStart(event,${i})" ondragover="dOver(event)" ondrop="dDrop(event,${i})" ondblclick="openInvModal(${i})">
       <div class="file-check ${f.checked?'checked':''}" onclick="togCheck(${i})"></div>
       <div class="file-thumb">${f.previewUrl?`<img src="${f.previewUrl}">`:'📄'}<div class="type-badge">${f.type==='jpeg'?'jpg':f.type}</div></div>
-      <div class="file-info"><div class="file-name" title="${f.name}">${f.name}</div><div class="file-meta">${fmtSize(f.size)}${cb}${rb}${ab}</div></div>
+      <div class="file-info"><div class="file-name" title="${f.name}">${f.name}</div><div class="file-meta">${fmtSize(f.size)}${cb}${rb}${ab}${tb}</div></div>
       <div style="display:flex;gap:2px"><button class="ib" onclick="rotFile(${i})" title="旋转90°">↻</button><button class="ib danger" onclick="rmFile(${i})">✕</button></div>
     </div>`;
   }).join('');
@@ -1382,6 +1413,7 @@ function openInvModal(i) {
     </div>
     <div style="display:flex;gap:20px;">
       <div style="flex:1;display:flex;align-items:center;gap:8px;"><label class="lbl" style="white-space:nowrap;">金额</label><div style="display:flex;gap:4px;align-items:center"><span style="font-size:14px;font-weight:600;color:var(--success)">¥</span><input type="number" id="mAmount" value="${f.amount||''}" min="0" step="0.01" placeholder="0.00" style="width:100px;text-align:right"></div></div>
+      <div style="flex:1;display:flex;align-items:center;gap:8px;"><label class="lbl" style="white-space:nowrap;">类型</label><div class="ctrl"><select id="mInvoiceType"><option value="" ${!f.invoiceType?'selected':''}>未识别</option><option value="专票" ${f.invoiceType==='专票'?'selected':''}>专票</option><option value="普票" ${f.invoiceType==='普票'?'selected':''}>普票</option></select></div></div>
       <div style="flex:1;display:flex;align-items:center;gap:8px;"><label class="lbl" style="white-space:nowrap;">旋转</label><div class="ctrl"><select id="mRot"><option value="0" ${f.rotation===0?'selected':''}>不旋转</option><option value="90" ${f.rotation===90?'selected':''}>90°</option><option value="180" ${f.rotation===180?'selected':''}>180°</option><option value="270" ${f.rotation===270?'selected':''}>270°</option></select></div></div>
     </div>`;
   
@@ -1718,6 +1750,7 @@ function confirmInvModal() {
   f.rotation=parseInt(document.getElementById('mRot').value)||0; 
   var amtVal=parseFloat(document.getElementById('mAmount').value); 
   f.amount=isNaN(amtVal)||amtVal<0?0:Math.round(amtVal*100)/100; 
+  f.invoiceType=document.getElementById('mInvoiceType').value||''; 
   closeInvModal(); 
   renderFileList(); 
 }
@@ -1836,7 +1869,15 @@ function switchTab(n,el) {
   document.querySelectorAll('.sidebar-tab').forEach(t=>t.classList.remove('active'));
   document.querySelectorAll('.sidebar-panel').forEach(p=>p.classList.add('hidden'));
   el.classList.add('active');
-  document.getElementById('panel-'+n).classList.remove('hidden');
+  var panel = document.getElementById('panel-'+n);
+  panel.classList.remove('hidden');
+  panel.scrollTop = 0;
+  // 只在发票页面显示上传区域和文件列表
+  var isFilesPage = n === 'files';
+  document.getElementById('dropZone').style.display = isFilesPage ? 'block' : 'none';
+  document.querySelector('.file-header').style.display = isFilesPage ? 'flex' : 'none';
+  document.querySelector('.file-list-wrapper').style.display = isFilesPage ? 'block' : 'none';
+  document.getElementById('amountSummary').style.display = isFilesPage ? 'flex' : 'none';
 }
 function onPaperChange() { document.getElementById('customPaperRow').style.display=document.getElementById('paperSize').value==='custom'?'flex':'none'; updatePreview(); }
 function onFitChange() { document.getElementById('customScaleRow').style.display=document.getElementById('fitMode').value==='custom'?'flex':'none'; updatePreview(); }
@@ -2350,7 +2391,9 @@ function clearSaveDir() {
 
 // Invoice verification
 async function verifyInvoice() {
-  var url = 'https://inv-veri.chinatax.gov.cn/';
+  //var url = 'https://inv-veri.chinatax.gov.cn/';
+  var url = 'https://fz.chinaive.com/fpcy/';
+  
   if (isTauri && invoke) {
     try {
       await invoke('open_url', { url: url });
