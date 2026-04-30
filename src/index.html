@@ -1,0 +1,2529 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>电子发票批量打印工具</title>
+<style>
+  :root {
+    --bg: #eef2f7; --surface: #ffffff; --surface2: #f5f8fc;
+    --border: #d8e0ea; --border-focus: #3b82f6;
+    --text-primary: #1a202c; --text-secondary: #4a5568; --text-muted: #94a3b8;
+    --accent: #2563eb; --accent-hover: #1d4ed8; --accent-light: #dbeafe;
+    --success: #10b981; --success-light: #d1fae5;
+    --warning: #f59e0b; --warning-light: #fef3c7;
+    --danger: #ef4444; --danger-light: #fee2e2;
+    --shadow-sm: 0 1px 3px rgba(0,0,0,0.06);
+    --shadow: 0 4px 14px rgba(0,0,0,0.08);
+    --shadow-lg: 0 12px 36px rgba(0,0,0,0.12);
+    --radius: 10px; --radius-sm: 6px;
+  }
+  /* ===== Dark Theme ===== */
+  html.dark {
+    --bg: #1a1a2e; --surface: #16213e; --surface2: #1a1a2e;
+    --border: #2a2a4a; --border-focus: #5b8def;
+    --text-primary: #e2e8f0; --text-secondary: #a0aec0; --text-muted: #636e80;
+    --accent: #5b8def; --accent-hover: #4a7ade; --accent-light: #1e2a4a;
+    --success: #38b2ac; --success-light: #1a3a36;
+    --warning: #d69e2e; --warning-light: #3a3520;
+    --danger: #fc8181; --danger-light: #3a2020;
+    --shadow-sm: 0 1px 3px rgba(0,0,0,0.3);
+    --shadow: 0 4px 14px rgba(0,0,0,0.4);
+    --shadow-lg: 0 12px 36px rgba(0,0,0,0.5);
+  }
+  html.dark select, html.dark input[type="number"], html.dark input[type="text"] {
+    background: #1a1a2e; color: #e2e8f0; border-color: #2a2a4a;
+  }
+  html.dark select option { background: #16213e; color: #e2e8f0; }
+  html.dark .upload-zone { background: #1a1a2e; }
+  html.dark .file-item:hover { background: #1e2a4a; }
+  html.dark .btn { background: #1e2a4a; border-color: #2a2a4a; color: #e2e8f0; }
+  html.dark .btn:hover { background: #2a3a5a; }
+  html.dark .btn-primary { background: #5b8def; border-color: #5b8def; color: white; }
+  html.dark .btn-success { background: #38b2ac; border-color: #38b2ac; color: white; }
+  html.dark .ib:hover { background: #2a3a5a; color: #e2e8f0; }
+  html.dark .go { background: #1a1a2e; border-color: #2a2a4a; color: #a0aec0; }
+  html.dark .go:hover { border-color: #5b8def; background: #1e2a4a; color: #5b8def; }
+  html.dark .go.active { border-color: #5b8def; background: #5b8def; color: white; }
+  html.dark .sidebar-tab:hover { color: #5b8def; }
+  html.dark .sidebar-tab.active { color: #5b8def; border-bottom-color: #5b8def; }
+  html.dark .slot-empty { background: #1a1a2e; border-color: #2a2a4a; color: #636e80; }
+  html.dark .preview-container { box-shadow: 0 12px 36px rgba(0,0,0,0.6); }
+  html.dark .toast { background: #e2e8f0; color: #1a1a2e; }
+  html.dark .modal { background: #16213e; }
+  html.dark .loading { background: rgba(26,26,46,0.92); }
+  html.dark .statusbar { background: #16213e; border-top-color: #2a2a4a; }
+  html.dark .empty-state { color: #636e80; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: var(--bg); color: var(--text-primary); min-height: 100vh;
+    font-size: 14px; line-height: 1.6;
+  }
+
+  /* ===== Main Layout ===== */
+  .main-layout {
+    display: grid; grid-template-columns: 320px 1fr;
+    height: 100vh; overflow: hidden;
+  }
+
+  /* ===== Sidebar ===== */
+  .sidebar { background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
+  .sidebar-tabs { display: flex; border-bottom: 1px solid var(--border); background: var(--surface); }
+  .sidebar-tab {
+    flex: 1; padding: 12px 6px; border: none; background: transparent; cursor: pointer;
+    font-size: 13px; color: var(--text-secondary); font-weight: 600;
+    border-bottom: 2.5px solid transparent; transition: all 0.2s;
+    display: flex; align-items: center; justify-content: center; gap: 5px;
+  }
+  .sidebar-tab:hover { color: var(--accent); }
+  .sidebar-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .sidebar-panel { flex: 1; overflow-y: auto; }
+  .sidebar-panel.hidden { display: none; }
+
+  /* ===== Upload ===== */
+  .upload-zone {
+    margin: 12px; border: 2.5px dashed var(--border); border-radius: var(--radius);
+    padding: 24px 14px; text-align: center; cursor: pointer; transition: all 0.2s; background: var(--surface2);
+  }
+  .upload-zone:hover, .upload-zone.drag-over { border-color: var(--accent); background: var(--accent-light); }
+  .upload-icon { font-size: 32px; margin-bottom: 6px; }
+  .upload-text { font-size: 14px; color: var(--text-secondary); font-weight: 500; }
+  .upload-hint { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+
+  /* ===== File list ===== */
+  .file-header {
+    padding: 8px 12px; display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid var(--border); background: var(--surface2);
+  }
+  .file-count { font-size: 12px; color: var(--text-muted); }
+  .file-actions { display: flex; gap: 4px; }
+  .file-item {
+    display: flex; align-items: center; padding: 8px 12px; border-bottom: 1px solid #f1f5f9;
+    cursor: pointer; transition: all 0.15s; gap: 8px;
+  }
+  .file-item:hover { background: var(--surface2); }
+  .file-check {
+    width: 18px; height: 18px; border: 2px solid var(--border); border-radius: 4px;
+    cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: white;
+    transition: all 0.15s;
+  }
+  .file-check.checked { background: var(--accent); border-color: var(--accent); }
+  .file-check.checked::after { content: '✓'; color: white; font-size: 11px; font-weight: 700; }
+  .file-thumb {
+    width: 40px; height: 52px; background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 5px; overflow: hidden; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+    position: relative;
+  }
+  .file-thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .file-thumb .type-badge {
+    position: absolute; bottom: 0; left: 0; right: 0;
+    background: rgba(0,0,0,0.65); color: white; font-size: 8px; text-align: center; padding: 1px 0;
+  }
+  .file-info { flex: 1; min-width: 0; }
+  .file-name { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .file-meta { font-size: 11px; color: var(--text-muted); display: flex; gap: 6px; align-items: center; margin-top: 2px; }
+  .copy-badge { background: var(--warning-light); color: var(--warning); padding: 1px 6px; border-radius: 3px; font-size: 10px; font-weight: 700; }
+  .amt-badge { background: var(--success-light); color: var(--success); padding: 1px 6px; border-radius: 3px; font-size: 10px; font-weight: 700; }
+  .rot-badge { font-size: 10px; color: var(--accent); font-weight: 700; }
+  .file-summary {
+    padding: 10px 12px; border-top: 1px solid var(--border); background: var(--surface2);
+    font-size: 12px; display: flex; align-items: center; justify-content: space-between;
+  }
+  .file-summary .amt-total { color: var(--success); font-weight: 700; font-size: 14px; }
+  .file-summary .amt-count { color: var(--text-muted); }
+  .ib {
+    width: 28px; height: 28px; border: none; background: transparent; cursor: pointer;
+    border-radius: 5px; display: flex; align-items: center; justify-content: center;
+    font-size: 13px; color: var(--text-muted); transition: all 0.15s;
+  }
+  .ib:hover { background: var(--border); color: var(--text-primary); }
+  .ib.danger:hover { background: var(--danger-light); color: var(--danger); }
+
+  /* ===== Settings ===== */
+  .sec { padding: 12px; border-bottom: 1px solid var(--border); }
+  .sec-title { font-size: 12px; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 10px; display: flex; align-items: center; gap: 6px; }
+  .row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 8px; }
+  .lbl { font-size: 13px; color: var(--text-secondary); flex-shrink: 0; min-width: 40px; }
+  .ctrl { flex: 1; }
+  select, input[type="number"], input[type="text"] {
+    width: 100%; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+    font-size: 13px; color: var(--text-primary); background: var(--surface); outline: none;
+    transition: border-color 0.15s;
+  }
+  select:focus, input:focus { border-color: var(--border-focus); box-shadow: 0 0 0 3px rgba(37,99,235,0.1); }
+  .rr { display: flex; align-items: center; gap: 8px; }
+  input[type="range"] { flex: 1; height: 5px; accent-color: var(--accent); cursor: pointer; }
+  .rv { width: 38px; text-align: right; font-size: 12px; color: var(--accent); font-weight: 700; }
+
+  .grid-sel { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 8px; }
+  .go {
+    border: 2px solid var(--border); border-radius: 6px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 1px;
+    transition: all 0.15s; background: var(--surface2); font-size: 12px; color: var(--text-secondary); font-weight: 600;
+    padding: 7px 0;
+  }
+  .go:hover { border-color: var(--accent); background: var(--accent-light); color: var(--accent); }
+  .go.active { border-color: var(--accent); background: var(--accent); color: white; }
+  .ql-btn.active { background: var(--accent); color: white; border-color: var(--accent); }
+  .ql-custom { font-size: 13px !important; padding: 5px 8px !important; }
+  .custom-layout-row { display: flex; align-items: center; gap: 6px; margin-top: 6px; padding-top: 8px; border-top: 1px dashed var(--border); }
+
+  .trow { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .tlbl { font-size: 13px; color: var(--text-secondary); }
+  .tgl {
+    position: relative; width: 40px; height: 22px; background: var(--border); border-radius: 11px;
+    cursor: pointer; transition: background 0.2s; border: none; flex-shrink: 0;
+  }
+  .tgl::after {
+    content: ''; position: absolute; width: 16px; height: 16px; background: white; border-radius: 50%;
+    top: 3px; left: 3px; transition: left 0.2s; box-shadow: var(--shadow-sm);
+  }
+  .tgl.on { background: var(--accent); }
+  .tgl.on::after { left: 21px; }
+
+  /* ===== Buttons ===== */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    padding: 7px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 13px;
+    cursor: pointer; font-weight: 600; transition: all 0.15s; background: var(--surface); color: var(--text-primary); white-space: nowrap;
+  }
+  .btn:hover { background: var(--surface2); }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: white; }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn-success { background: var(--success); border-color: var(--success); color: white; }
+  .btn-success:hover { background: #059669; }
+  .btn-warning { background: var(--warning); border-color: var(--warning); color: white; }
+  .btn-sm { padding: 5px 10px; font-size: 12px; }
+  .btn-icon { padding: 5px 8px; min-width: 32px; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  /* ===== Main area ===== */
+  .main-area { display: flex; flex-direction: column; overflow: hidden; background: var(--bg); }
+  .toolbar {
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    padding: 8px 16px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  }
+  .toolbar-group { display: flex; gap: 4px; align-items: center; }
+  .toolbar-sep { width: 1px; height: 24px; background: var(--border); margin: 0 4px; }
+
+  /* ===== Preview ===== */
+  .preview-wrap { flex: 1; overflow: auto; padding: 20px; display: flex; justify-content: center; align-items: center; }
+  #previewPages { align-self: flex-start; }
+  .preview-container { background: var(--surface); box-shadow: var(--shadow-lg); position: relative; flex-shrink: 0; }
+  .invoice-slot { overflow: hidden; position: absolute; display: flex; align-items: center; justify-content: center; background: white; }
+  .invoice-slot img { display: block; }
+  .slot-empty { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; background: #f8fafc; color: var(--text-muted); font-size: 13px; flex-direction: column; gap: 3px; border: 1px dashed var(--border); }
+  .slot-num { position: absolute; top: 3px; right: 3px; background: rgba(0,0,0,0.55); color: white; font-size: 9px; padding: 2px 5px; border-radius: 3px; }
+  .cut-line { position: absolute; left: 0; right: 0; border-top: 1px dashed #94a3b8; pointer-events: none; }
+  .cut-line-v { position: absolute; top: 0; bottom: 0; border-left: 1px dashed #94a3b8; pointer-events: none; }
+  .watermark { position: absolute; pointer-events: none; z-index: 10; font-weight: 900; white-space: nowrap; user-select: none; }
+  .page-nav { padding: 8px 16px; display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--surface); border-top: 1px solid var(--border); }
+  .page-info { font-size: 13px; color: var(--text-secondary); }
+  .page-dots { display: flex; gap: 4px; }
+  .page-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--border); cursor: pointer; transition: all 0.15s; }
+  .page-dot.active { background: var(--accent); }
+  .statusbar {
+    background: var(--surface); border-top: 1px solid var(--border); padding: 4px 16px;
+    display: flex; align-items: center; gap: 16px; font-size: 11px; color: var(--text-muted);
+  }
+  .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--success); display: inline-block; margin-right: 3px; }
+
+  /* ===== Empty ===== */
+  .empty-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--text-muted); padding: 40px; text-align: center; align-self: stretch; }
+  .empty-icon { font-size: 52px; }
+
+  /* ===== Modal ===== */
+  .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 200; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(2px); }
+  .modal-bg.hidden { display: none; }
+  .modal { background: var(--surface); border-radius: 14px; box-shadow: var(--shadow-lg); padding: 20px; width: 460px; max-width: 90vw; max-height: 85vh; overflow-y: auto; }
+  .modal-title { font-size: 17px; font-weight: 700; margin-bottom: 14px; }
+  .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+
+  /* ===== Loading ===== */
+  .loading { position: fixed; inset: 0; background: rgba(255,255,255,0.88); z-index: 300; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; font-size: 15px; color: var(--accent); }
+  .loading.hidden { display: none; }
+  .spinner { width: 24px; height: 24px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-text { display: flex; align-items: center; gap: 8px; }
+  .loading-progress-wrap { width: 200px; height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
+  .loading-progress { height: 100%; background: var(--accent); border-radius: 3px; transition: width 0.2s ease; }
+  .loading-percent { font-size: 13px; color: var(--text-secondary); }
+
+  /* ===== Toast ===== */
+  .toast { position: fixed; bottom: 60px; left: 50%; transform: translateX(-50%) translateY(20px); background: var(--text-primary); color: white; padding: 10px 22px; border-radius: 8px; font-size: 14px; z-index: 400; opacity: 0; transition: all 0.3s; pointer-events: none; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* ===== Scrollbar ===== */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #bcc6d0; border-radius: 3px; }
+</style>
+</head>
+<body>
+
+
+<div class="loading hidden" id="loading"><div class="spinner"></div><div class="loading-text"><span id="loadingText">处理中...</span></div><div class="loading-progress-wrap"><div class="loading-progress" id="loadingProgress"></div></div><div class="loading-percent" id="loadingPercent"></div></div>
+<div class="toast" id="toast"></div>
+
+
+
+<!-- File input — browser fallback only -->
+<input type="file" id="fileInput" accept=".pdf,.jpg,.jpeg,.png,.bmp,.webp,.tiff" multiple style="display:none" onchange="handleFileInput(this.files)">
+
+<div class="main-layout">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="sidebar-tabs">
+      <button class="sidebar-tab active" onclick="switchTab('files',this)">📁 发票</button>
+      <button class="sidebar-tab" onclick="switchTab('settings',this)">⚙ 排版</button>
+      <button class="sidebar-tab" onclick="switchTab('print',this)">🖨 打印</button>
+      <button class="sidebar-tab" onclick="switchTab('prefs',this)">🔧 设置</button>
+    </div>
+
+    <div class="sidebar-panel" id="panel-files">
+      <div class="upload-zone" id="dropZone" onclick="triggerUpload()" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event)">
+        <div class="upload-icon">📂</div>
+        <div class="upload-text">拖入发票或点击选择</div>
+        <div class="upload-hint">支持 PDF / JPG / PNG 格式</div>
+      </div>
+      <div class="file-header">
+        <div class="file-count" id="fileCount">0 张，已选 0</div>
+        <div class="file-actions">
+          <button class="ib" onclick="sortByAmount()" title="按金额排序" id="sortAmountBtn">💰</button>
+          <button class="ib" onclick="sortByName()" title="按名称排序" id="sortNameBtn">📝</button>
+          <button class="ib" onclick="toggleSelectAll()" title="全选" id="toggleSelectBtn">☑</button>
+          <button class="ib danger" onclick="deleteSelected()" title="删除">🗑</button>
+        </div>
+      </div>
+      <div id="fileList"></div>
+      <div class="file-summary" id="amountSummary" style="display:none"></div>
+    </div>
+
+    <div class="sidebar-panel hidden" id="panel-settings">
+      <div class="sec">
+        <div class="sec-title">📄 纸张设置</div>
+        <div class="row"><label class="lbl">规格</label><div class="ctrl"><select id="paperSize" onchange="onPaperChange()"><option value="A4">A4 (210×297mm)</option><option value="A5">A5 (148×210mm)</option><option value="B5">B5 (176×250mm)</option><option value="letter">Letter</option><option value="legal">Legal</option><option value="custom">自定义</option></select></div></div>
+        <div id="customPaperRow" class="row" style="display:none"><label class="lbl">mm</label><div class="ctrl" style="display:flex;gap:4px;align-items:center"><input type="number" id="customW" value="210" min="50" style="width:60px" onchange="updatePreview()"> × <input type="number" id="customH" value="297" min="50" style="width:60px" onchange="updatePreview()"></div></div>
+        <div class="row"><label class="lbl">方向</label><div class="ctrl"><select id="orientation" onchange="updatePreview();syncLayoutHighlight()"><option value="portrait">纵向</option><option value="landscape" selected>横向</option></select></div></div>
+      </div>
+      <div class="sec">
+        <div class="sec-title">🗂 版面布局</div>
+        <div class="grid-sel" id="gridSel" style="grid-template-columns:repeat(3,1fr)">
+          <div class="go" data-cols="1" data-rows="1" onclick="setLayoutPreset(1,1,null,this)">1×1</div>
+          <div class="go" data-cols="2" data-rows="1" onclick="setLayoutPreset(2,1,null,this)">1×2</div>
+          <div class="go" data-cols="3" data-rows="1" onclick="setLayoutPreset(3,1,null,this)">1×3</div>
+          <div class="go active" data-cols="1" data-rows="2" onclick="setLayoutPreset(1,2,null,this)">2×1</div>
+          <div class="go" data-cols="2" data-rows="2" onclick="setLayoutPreset(2,2,null,this)">2×2</div>
+          <div class="go" data-cols="3" data-rows="2" onclick="setLayoutPreset(3,2,null,this)">2×3</div>
+          <div class="go" data-cols="1" data-rows="3" onclick="setLayoutPreset(1,3,null,this)">3×1</div>
+          <div class="go" data-cols="2" data-rows="3" onclick="setLayoutPreset(2,3,null,this)">3×2</div>
+          <div class="go" data-cols="3" data-rows="3" onclick="setLayoutPreset(3,3,null,this)">3×3</div>
+        </div>
+        <div class="row" style="margin-top:4px;margin-bottom:0">
+          <label class="lbl" style="font-size:12px;color:var(--text-muted)">自定义</label>
+          <div style="display:flex;gap:4px;align-items:center;flex:1">
+            <input type="number" id="customRows" value="1" min="1" max="10" style="width:52px;text-align:center" oninput="applyCustomLayout()" onchange="applyCustomLayout()">
+            <span style="color:var(--text-muted);font-size:13px">行 ×</span>
+            <input type="number" id="customCols" value="1" min="1" max="10" style="width:52px;text-align:center" oninput="applyCustomLayout()" onchange="applyCustomLayout()">
+            <span style="color:var(--text-muted);font-size:13px">列</span>
+          </div>
+        </div>
+      </div>
+      <div class="sec">
+        <div class="sec-title">📐 边距 (mm)</div>
+        <div class="row"><label class="lbl">上</label><div class="rr ctrl"><input type="range" id="marginTop" min="0" max="30" value="5" oninput="sn(this,'marginTopN');updatePreview()"><input type="number" id="marginTopN" min="0" max="30" value="5" style="width:48px" onchange="sr(this,'marginTop');updatePreview()"></div></div>
+        <div class="row"><label class="lbl">下</label><div class="rr ctrl"><input type="range" id="marginBottom" min="0" max="30" value="5" oninput="sn(this,'marginBottomN');updatePreview()"><input type="number" id="marginBottomN" min="0" max="30" value="5" style="width:48px" onchange="sr(this,'marginBottom');updatePreview()"></div></div>
+        <div class="row"><label class="lbl">左</label><div class="rr ctrl"><input type="range" id="marginLeft" min="0" max="30" value="5" oninput="sn(this,'marginLeftN');updatePreview()"><input type="number" id="marginLeftN" min="0" max="30" value="5" style="width:48px" onchange="sr(this,'marginLeft');updatePreview()"></div></div>
+        <div class="row"><label class="lbl">右</label><div class="rr ctrl"><input type="range" id="marginRight" min="0" max="30" value="5" oninput="sn(this,'marginRightN');updatePreview()"><input type="number" id="marginRightN" min="0" max="30" value="5" style="width:48px" onchange="sr(this,'marginRight');updatePreview()"></div></div>
+        <div style="display:flex;gap:6px;margin-top:6px">
+          <button class="btn btn-sm" style="flex:1" onclick="setMP(10,10,10,10)">10mm</button>
+          <button class="btn btn-sm" style="flex:1" onclick="setMP(5,5,5,5)">5mm</button>
+          <button class="btn btn-sm" style="flex:1" onclick="setMP(0,0,0,0)">0</button>
+        </div>
+      </div>
+      <div class="sec">
+        <div class="sec-title">↔ 间距 (mm)</div>
+        <div class="row"><label class="lbl">列间距</label><div class="rr ctrl"><input type="range" id="gapH" min="0" max="20" value="3" oninput="sn(this,'gapHN');updatePreview()"><input type="number" id="gapHN" min="0" max="20" value="3" style="width:48px" onchange="sr(this,'gapH');updatePreview()"></div></div>
+        <div class="row"><label class="lbl">行间距</label><div class="rr ctrl"><input type="range" id="gapV" min="0" max="20" value="3" oninput="sn(this,'gapVN');updatePreview()"><input type="number" id="gapVN" min="0" max="20" value="3" style="width:48px" onchange="sr(this,'gapV');updatePreview()"></div></div>
+      </div>
+      <div class="sec">
+        <div class="sec-title">🔍 缩放模式</div>
+        <div class="row"><label class="lbl">模式</label><div class="ctrl"><select id="fitMode" onchange="onFitChange()"><option value="fit">自适应</option><option value="fill">拉伸填充</option><option value="original">原始大小</option><option value="custom">自定义 %</option></select></div></div>
+        <div id="customScaleRow" class="row" style="display:none"><label class="lbl">%</label><div class="rr ctrl"><input type="range" id="customScale" min="20" max="200" value="100" oninput="sn(this,'customScaleN');updatePreview()"><input type="number" id="customScaleN" min="20" max="200" value="100" style="width:58px" onchange="sr(this,'customScale');updatePreview()"></div></div>
+      </div>
+      <div class="sec">
+        <div class="sec-title">🖼 旋转</div>
+        <div class="row"><label class="lbl">全局</label><div class="ctrl"><select id="globalRotation" onchange="updatePreview()"><option value="0">不旋转</option><option value="90">顺时针 90°</option><option value="180">180°</option><option value="270">逆时针 90°</option><option value="auto">自动适配</option></select></div></div>
+      </div>
+      <div class="sec">
+        <div class="sec-title">✂ 辅助选项</div>
+        <div class="trow"><label class="tlbl">裁切线</label><button class="tgl on" id="toggleCutline" onclick="tgl('cutline',this)"></button></div>
+        <div class="trow"><label class="tlbl">编号</label><button class="tgl" id="toggleNumber" onclick="tgl('number',this)"></button></div>
+        <div class="trow"><label class="tlbl">边框</label><button class="tgl" id="toggleBorder" onclick="tgl('border',this)"></button></div>
+        <div class="trow"><label class="tlbl">裁剪白边</label><button class="tgl" id="toggleTrimWhite" onclick="tgl('trimWhite',this)"></button></div>
+      </div>
+      <div class="sec">
+        <div class="sec-title">🖊 水印</div>
+        <div class="trow"><label class="tlbl">启用水印</label><button class="tgl" id="toggleWatermark" onclick="tgl('watermark',this)"></button></div>
+        <div id="wmOpts" style="display:none">
+          <div class="row"><label class="lbl">文字</label><div class="ctrl"><input type="text" id="wmText" value="已打印" onchange="updatePreview()"></div></div>
+          <div class="row"><label class="lbl">透明度</label><div class="rr ctrl"><input type="range" id="wmOpacity" min="5" max="80" value="20" oninput="sn(this,'wmOpacityN');updatePreview()"><input type="number" id="wmOpacityN" min="5" max="80" value="20" style="width:48px" onchange="sr(this,'wmOpacity');updatePreview()"></div></div>
+          <div class="row"><label class="lbl">颜色</label><div class="ctrl"><input type="color" id="wmColor" value="#ff0000" onchange="updatePreview()" style="width:100%;height:28px;padding:2px;cursor:pointer;border:1px solid var(--border);border-radius:4px"></div></div>
+          <div class="row"><label class="lbl">角度</label><div class="rr ctrl"><input type="range" id="wmAngle" min="-90" max="90" value="-30" oninput="sn(this,'wmAngleN');updatePreview()"><input type="number" id="wmAngleN" min="-90" max="90" value="-30" style="width:48px" onchange="sr(this,'wmAngle');updatePreview()"></div></div>
+          <div class="row"><label class="lbl">字号mm</label><div class="rr ctrl"><input type="range" id="wmSize" min="5" max="50" value="15" oninput="sn(this,'wmSizeN');updatePreview()"><input type="number" id="wmSizeN" min="5" max="50" value="15" style="width:48px" onchange="sr(this,'wmSize');updatePreview()"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sidebar-panel hidden" id="panel-print">
+      <div class="sec">
+        <div class="sec-title">🖨 打印机</div>
+        <div class="row"><label class="lbl">选择</label><div class="ctrl"><select id="printerSel"><option value="">默认打印机</option></select></div></div>
+        <button class="btn btn-sm" style="width:100%" onclick="refreshPrinters()">🔄 刷新打印机列表</button>
+      </div>
+      <div class="sec">
+        <div class="sec-title">🔢 份数设置</div>
+        <div class="row"><label class="lbl">份数</label><div style="display:flex;align-items:center;gap:4px"><button class="btn btn-sm btn-icon" onclick="changeCopies(-1)">−</button><input type="number" id="copies" value="1" min="1" max="99" style="width:52px;text-align:center" onchange="updatePreview()"><button class="btn btn-sm btn-icon" onclick="changeCopies(1)">+</button></div></div>
+        <div class="trow"><label class="tlbl">逐份打印</label><button class="tgl on" id="toggleCollate" onclick="tgl('collate',this)"></button></div>
+        <div class="trow"><label class="tlbl">双面打印</label><button class="tgl" id="toggleDuplex" onclick="tgl('duplex',this)"></button></div>
+      </div>
+      <div class="sec">
+        <div class="sec-title">🎨 颜色模式</div>
+        <div class="row"><label class="lbl">模式</label><div class="ctrl"><select id="colorMode" onchange="updatePreview()"><option value="color">彩色</option><option value="grayscale">灰度</option><option value="bw">黑白</option></select></div></div>
+      </div>
+      <div class="sec">
+        <div class="sec-title">📄 页面选项</div>
+        <div class="row"><label class="lbl">顺序</label><div class="ctrl"><select id="pageOrder" onchange="updatePreview()"><option value="normal">正向</option><option value="reverse">反向</option></select></div></div>
+        <div class="trow"><label class="tlbl">打印页码</label><button class="tgl" id="togglePageNum" onclick="tgl('pageNum',this)"></button></div>
+        <div class="trow"><label class="tlbl">打印日期</label><button class="tgl" id="toggleDate" onclick="tgl('printDate',this)"></button></div>
+        <div class="trow"><label class="tlbl">打印前确认</label><button class="tgl on" id="toggleConfirm" onclick="tgl('confirmPrint',this)"></button></div>
+      </div>
+      <div class="sec" style="display:flex;flex-direction:column;gap:8px">
+        <button class="btn btn-success" style="width:100%;padding:12px;font-size:15px" onclick="doPrint()">🖨 开始打印</button>
+        <button class="btn btn-warning" style="width:100%;padding:10px" onclick="savePdf()">📥 保存为PDF</button>
+      </div>
+    </div>
+
+    <!-- Settings / Preferences panel -->
+    <div class="sidebar-panel hidden" id="panel-prefs">
+      <div class="sec">
+        <div class="sec-title">🔍 发票查验</div>
+        <button class="btn btn-sm" style="width:100%" onclick="verifyInvoice()">🔍 国家税务总局发票查验</button>
+        <div style="font-size:11px;color:var(--text-muted);margin-top:6px;line-height:1.4">打开国家税务总局全国增值税发票查验平台，输入发票代码、号码等信息即可查验真伪。</div>
+      </div>
+      <div class="sec">
+        <div class="sec-title">📄 PDF 设置</div>
+        <div class="trow"><label class="tlbl">保存后自动打开</label><button class="tgl on" id="toggleAutoOpenPdf" onclick="tglPref('autoOpenPdf',this)"></button></div>
+        <div class="row" style="margin-top:8px"><label class="lbl">保存目录</label><div class="ctrl" style="display:flex;gap:4px;align-items:center"><input type="text" id="saveDir" readonly placeholder="未设置，每次手动选择" style="flex:1;font-size:12px;cursor:default;padding:5px 8px" onclick="pickSaveDir()"><button class="btn btn-sm btn-icon" onclick="pickSaveDir()" title="选择目录">📂</button><button class="btn btn-sm btn-icon" onclick="clearSaveDir()" title="清除目录">✕</button></div></div>
+      </div>
+      <div class="sec">
+        <div class="sec-title">🖨 打印设置</div>
+        <div class="row"><label class="lbl">打印模式</label><div class="ctrl"><select id="printMode"><option value="dialog">弹出打印对话框</option><option value="direct">直接打印</option></select></div></div>
+      </div>
+      <div class="sec">
+        <div class="sec-title">🎨 外观</div>
+        <div class="row"><label class="lbl">主题</label><div class="ctrl"><select id="themeMode" onchange="applyTheme()"><option value="light">浅色</option><option value="dark">深色</option></select></div></div>
+      </div>
+      <div class="sec">
+        <button class="btn" style="width:100%" onclick="exportSettings()">💾保存设置</button>
+        <button class="btn" style="width:100%;margin-top:6px" onclick="resetSettings()">🔄 恢复默认</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <main class="main-area">
+    <div class="toolbar">
+      <div class="toolbar-group">
+        <button class="btn btn-sm btn-primary" onclick="triggerUpload()" title="添加发票">➕ 添加</button>
+      </div>
+      <div class="toolbar-sep"></div>
+      <div class="toolbar-group">
+        <button class="btn btn-sm ql-btn" data-cols="1" data-rows="1" onclick="quickLayout(1,1)" title="1行1列">1×1</button>
+        <button class="btn btn-sm ql-btn active" data-cols="1" data-rows="2" onclick="quickLayout(1,2)" title="2行1列">2×1</button>
+        <button class="btn btn-sm ql-btn" data-cols="2" data-rows="2" onclick="quickLayout(2,2)" title="2行2列">2×2</button>
+        <button class="btn btn-sm ql-btn" data-cols="3" data-rows="1" onclick="quickLayout(3,1)" title="1行3列">1×3</button>
+        <button class="btn btn-sm ql-btn" data-cols="3" data-rows="2" onclick="quickLayout(3,2)" title="2行3列">2×3</button>
+        <button class="btn btn-sm ql-btn ql-custom" onclick="showCustomLayoutModal()" title="自定义布局" style="font-size:12px">⚙</button>
+      </div>
+      <div class="toolbar-sep"></div>
+      <div class="toolbar-group">
+        <button class="btn btn-sm" onclick="prevPage()" id="prevBtn" disabled>◀</button>
+        <span class="page-info" id="pageInfo">— / —</span>
+        <button class="btn btn-sm" onclick="nextPage()" id="nextBtn" disabled>▶</button>
+      </div>
+      <div class="toolbar-sep"></div>
+      <div class="toolbar-group">
+        <button class="btn btn-sm btn-icon" onclick="changeZoom(-10)" title="缩小" style="font-size:16px;font-weight:700">−</button>
+        <select id="zoomSel" onchange="setZoom(this.value)" style="width:80px;padding:4px 6px;font-size:12px"><option value="50">50%</option><option value="75">75%</option><option value="100">100%</option><option value="125">125%</option><option value="150">150%</option><option value="200">200%</option><option value="fit" selected>自适应</option></select>
+        <button class="btn btn-sm btn-icon" onclick="changeZoom(10)" title="放大" style="font-size:16px;font-weight:700">+</button>
+      </div>
+      <div style="flex:1"></div>
+      <div class="toolbar-group">
+        <button class="btn btn-sm btn-icon" onclick="clearAll()" title="清空所有发票">🗑</button>
+        <button class="btn btn-sm btn-icon" onclick="switchTab('settings',document.querySelectorAll('.sidebar-tab')[1])" title="排版设置">⚙</button>
+        <button class="btn btn-sm" onclick="savePdf()" title="保存为PDF">📥 PDF</button>
+        <button class="btn btn-sm btn-success" id="printBtn" onclick="doPrint()" disabled title="开始打印">🖨 打印</button>
+      </div>
+    </div>
+
+    <div class="preview-wrap" id="previewWrap">
+      <div class="empty-state" id="emptyState">
+        <div class="empty-icon">📄</div>
+        <div style="font-size:17px;font-weight:700;color:var(--text-secondary)">尚未添加发票</div>
+        <div style="font-size:13px">拖入文件或点击添加<br>Ctrl+O 添加 | Ctrl+P 打印 | ←→ 翻页</div>
+        <button class="btn btn-primary" style="padding:10px 24px;font-size:15px" onclick="triggerUpload()">➕ 添加发票</button>
+      </div>
+      <div id="previewPages" style="display:none"></div>
+    </div>
+
+    <div class="page-nav" id="pageNav" style="display:none">
+      <button class="btn btn-sm btn-icon" onclick="prevPage()">◀</button>
+      <div class="page-dots" id="pageDots"></div>
+      <button class="btn btn-sm btn-icon" onclick="nextPage()">▶</button>
+    </div>
+
+    <div class="statusbar">
+      <div><span class="status-dot"></span> 就绪</div>
+      <div id="stFiles">0 张</div>
+      <div id="stPages">0 页</div>
+      <div id="stLayout">1×1</div>
+      <div id="stPaper">A4</div>
+      <div id="stAmount" style="color:var(--success);font-weight:600"></div>
+      <div style="margin-left:auto" id="versionDisplay"></div>
+    </div>
+  </main>
+</div>
+
+<!-- Invoice options modal -->
+<div class="modal-bg hidden" id="invModal">
+  <div class="modal" style="width: 700px; max-height: calc(100vh - 40px);">
+    <div class="modal-title">📝 发票选项</div>
+    <div id="invModalPreview" style="margin-bottom: 10px; border-radius: 6px; overflow: hidden; background: #fff; border: 1px solid #ddd;"></div>
+    <div id="invModalBody"></div>
+    <div class="modal-actions"><button class="btn" onclick="closeInvModal()">取消</button><button class="btn btn-primary" onclick="confirmInvModal()">确认</button></div>
+  </div>
+</div>
+
+<!-- Hidden canvas for print rendering -->
+<canvas id="renderCanvas" style="display:none"></canvas>
+
+<script>
+// =====================================================
+// App Version
+// =====================================================
+const APP_VERSION = 'v1.2.1';
+
+// Update title immediately (before DOMContentLoaded)
+document.title = '电子发票批量打印工具 ' + APP_VERSION;
+console.log('[DEBUG] Title updated immediately:', document.title);
+
+// Also set on DOMContentLoaded as fallback
+document.addEventListener('DOMContentLoaded', () => {
+  document.title = '电子发票批量打印工具 ' + APP_VERSION;
+  console.log('[DEBUG] Title updated on DOMContentLoaded:', document.title);
+});
+
+// Set after a short delay to ensure no other code overwrites it
+setTimeout(() => {
+  document.title = '电子发票批量打印工具 ' + APP_VERSION;
+  console.log('[DEBUG] Title updated after delay:', document.title);
+}, 100);
+
+// Set after page fully loads
+window.addEventListener('load', () => {
+  document.title = '电子发票批量打印工具 ' + APP_VERSION;
+  console.log('[DEBUG] Title updated on window.load:', document.title);
+});
+
+// =====================================================
+// Detect Tauri — use var to avoid conflict with Tauri's own injected scripts
+// =====================================================
+var isTauri = window.__TAURI_INTERNALS__ !== undefined;
+var invoke  = isTauri ? window.__TAURI_INTERNALS__.invoke : null;
+console.log('发票批量打印 ' + APP_VERSION + ' | isTauri:', isTauri);
+
+// =====================================================
+// State
+// =====================================================
+const S = {
+  files: [],
+  currentPage: 0,
+  totalPages: 0,
+  viewZoom: 0,
+  layout: { cols: 1, rows: 2, orient: 'landscape' },
+  editIdx: -1,
+  feat: {
+    cutline: true, number: false, border: false, trimWhite: false,
+    watermark: false, collate: true, duplex: false, pageNum: false,
+    printDate: false, confirmPrint: true,
+    autoOpenPdf: true
+  }
+};
+
+// Initialize version display
+document.addEventListener('DOMContentLoaded', () => {
+  const verEl = document.getElementById('versionDisplay');
+  if (verEl) verEl.textContent = APP_VERSION;
+  // Load saved settings
+  loadSavedSettings();
+});
+
+// Load settings from file and apply
+async function loadSavedSettings() {
+  if (!isTauri || !invoke) return;
+  
+  try {
+    const settingsJson = await invoke('load_settings_json');
+    if (settingsJson) {
+      const settings = JSON.parse(settingsJson);
+      applySettings(settings);
+      console.log('Settings loaded successfully');
+    }
+  } catch (err) {
+    console.log('No saved settings found:', err);
+  }
+}
+
+// Apply loaded settings to UI
+function applySettings(settings) {
+  // Apply layout
+  if (settings.layout) {
+    if (settings.layout.cols !== undefined) S.layout.cols = settings.layout.cols;
+    if (settings.layout.rows !== undefined) S.layout.rows = settings.layout.rows;
+    if (settings.layout.orient !== undefined) S.layout.orient = settings.layout.orient;
+  }
+  
+  // Apply features
+  if (settings.feat) {
+    Object.keys(settings.feat).forEach(key => {
+      if (S.feat[key] !== undefined) {
+        S.feat[key] = settings.feat[key];
+      }
+    });
+  }
+  
+  // Apply paper size
+  if (settings.paperSize) {
+    const paperSel = document.getElementById('paperSize');
+    if (paperSel) paperSel.value = settings.paperSize;
+  }
+  
+  // Apply orientation
+  if (settings.orientation) {
+    const orientSel = document.getElementById('orientation');
+    if (orientSel) orientSel.value = settings.orientation;
+  }
+  
+  // Apply copies
+  if (settings.copies) {
+    const copiesInput = document.getElementById('copies');
+    if (copiesInput) copiesInput.value = settings.copies;
+  }
+  
+  // Apply color mode
+  if (settings.colorMode) {
+    const colorSel = document.getElementById('colorMode');
+    if (colorSel) colorSel.value = settings.colorMode;
+  }
+  
+  // Apply print mode
+  if (settings.printMode) {
+    const printModeSel = document.getElementById('printMode');
+    if (printModeSel) printModeSel.value = settings.printMode;
+  }
+  
+  // Apply save directory
+  if (settings.saveDir) {
+    const saveDirInput = document.getElementById('saveDir');
+    if (saveDirInput) saveDirInput.value = settings.saveDir;
+    try {
+      localStorage.setItem('fapiao-save-dir', settings.saveDir);
+    } catch (e) {}
+  }
+  
+  // Apply watermark settings
+  if (settings.watermark) {
+    if (settings.watermark.text !== undefined) {
+      const wmText = document.getElementById('wmText');
+      if (wmText) wmText.value = settings.watermark.text;
+    }
+    if (settings.watermark.opacity !== undefined) {
+      const wmOpacity = document.getElementById('wmOpacity');
+      const wmOpacityN = document.getElementById('wmOpacityN');
+      if (wmOpacity) wmOpacity.value = settings.watermark.opacity;
+      if (wmOpacityN) wmOpacityN.value = settings.watermark.opacity;
+    }
+    if (settings.watermark.color !== undefined) {
+      const wmColor = document.getElementById('wmColor');
+      if (wmColor) wmColor.value = settings.watermark.color;
+    }
+    if (settings.watermark.angle !== undefined) {
+      const wmAngle = document.getElementById('wmAngle');
+      const wmAngleN = document.getElementById('wmAngleN');
+      if (wmAngle) wmAngle.value = settings.watermark.angle;
+      if (wmAngleN) wmAngleN.value = settings.watermark.angle;
+    }
+    if (settings.watermark.size !== undefined) {
+      const wmSize = document.getElementById('wmSize');
+      const wmSizeN = document.getElementById('wmSizeN');
+      if (wmSize) wmSize.value = settings.watermark.size;
+      if (wmSizeN) wmSizeN.value = settings.watermark.size;
+    }
+  }
+  
+  // Update UI controls to reflect loaded settings
+  updateFeatureToggles();
+  syncLayoutHighlight();
+  
+  // Trigger preview update after settings are loaded
+  updatePreview();
+}
+
+// Update feature toggle buttons to match current state
+function updateFeatureToggles() {
+  const toggleMap = {
+    cutline: 'toggleCutline',
+    number: 'toggleNumber',
+    border: 'toggleBorder',
+    trimWhite: 'toggleTrimWhite',
+    watermark: 'toggleWatermark',
+    collate: 'toggleCollate',
+    duplex: 'toggleDuplex',
+    pageNum: 'togglePageNum',
+    printDate: 'toggleDate',
+    confirmPrint: 'toggleConfirm',
+    autoOpenPdf: 'toggleAutoOpenPdf'
+  };
+  
+  Object.entries(toggleMap).forEach(([key, id]) => {
+    const el = document.getElementById(id);
+    if (el) {
+      if (S.feat[key]) {
+        el.classList.add('on');
+      } else {
+        el.classList.remove('on');
+      }
+    }
+  });
+  
+  // Show/hide watermark options
+  const wmOpts = document.getElementById('wmOpts');
+  if (wmOpts) {
+    wmOpts.style.display = S.feat.watermark ? '' : 'none';
+  }
+}
+
+// Sync layout highlight in both toolbar and settings panel
+function syncLayoutHighlight() {
+  // Update settings panel
+  document.querySelectorAll('.grid-sel .go').forEach(el => {
+    el.classList.remove('active');
+  });
+  const gridBtn = document.querySelector(`.grid-sel .go[data-cols="${S.layout.cols}"][data-rows="${S.layout.rows}"]`);
+  if (gridBtn) gridBtn.classList.add('active');
+  
+  // Update toolbar quick layout buttons
+  document.querySelectorAll('.ql-btn').forEach(el => {
+    el.classList.remove('active');
+  });
+  const qlBtn = document.querySelector(`.ql-btn[data-cols="${S.layout.cols}"][data-rows="${S.layout.rows}"]`);
+  if (qlBtn) qlBtn.classList.add('active');
+}
+
+const PAPER = { A4:{w:210,h:297}, A5:{w:148,h:210}, B5:{w:176,h:250}, letter:{w:216,h:279}, legal:{w:216,h:356} };
+const MM2PX = 96 / 25.4;
+
+// =====================================================
+// Helpers
+// =====================================================
+let toastT = null;
+function toast(msg, dur) { dur=dur||2500; const e=document.getElementById('toast'); e.textContent=msg; e.classList.add('show'); clearTimeout(toastT); toastT=setTimeout(()=>e.classList.remove('show'),dur); }
+function sn(s,n) { document.getElementById(n).value=s.value; }
+function sr(n,s) { document.getElementById(s).value=n.value; }
+function showLoading(t) { 
+  document.getElementById('loadingText').textContent=t||'处理中...'; 
+  document.getElementById('loadingProgress').style.width='0%'; 
+  document.getElementById('loadingPercent').textContent='';
+  document.getElementById('loading').classList.remove('hidden'); 
+}
+function updateLoadingProgress(current, total) {
+  const progress = total > 0 ? Math.round((current / total) * 100) : 0;
+  document.getElementById('loadingProgress').style.width = progress + '%';
+  document.getElementById('loadingPercent').textContent = current + '/' + total + ' (' + progress + '%)';
+}
+function hideLoading() { document.getElementById('loading').classList.add('hidden'); }
+function fmtSize(b) { return b<1024?b+'B':b<1048576?(b/1024).toFixed(1)+'KB':(b/1048576).toFixed(1)+'MB'; }
+
+// =====================================================
+// FILE UPLOAD — via Tauri dialog plugin (reliable)
+// =====================================================
+
+// Primary upload: use Tauri dialog plugin to open native file picker
+async function triggerUpload() {
+  if (isTauri && invoke) {
+    try {
+      // Use the official dialog plugin — runs on background thread, no deadlock
+      var result = await invoke('plugin:dialog|open', {
+        options: {
+          multiple: true,
+          title: '选择发票文件',
+          filters: [{ name: '发票文件', extensions: ['pdf', 'jpg', 'jpeg', 'png', 'bmp', 'webp', 'tiff', 'tif'] }]
+        }
+      });
+      if (!result) return; // user cancelled
+
+      var paths = typeof result === 'string' ? [result] : (Array.isArray(result) ? result : []);
+      if (paths.length === 0) return;
+
+      showLoading('读取 ' + paths.length + ' 个文件...');
+      await new Promise(r => requestAnimationFrame(r)); // 让浏览器有机会重绘
+      var fileDataList = await invoke('open_invoice_files', { paths });
+
+      if (fileDataList && fileDataList.length > 0) {
+        await processFileDataList(fileDataList);
+      }
+      hideLoading(); // 在所有处理完成后才隐藏 loading
+    } catch (err) {
+      console.error('Dialog error:', err);
+      hideLoading();
+      toast('打开文件对话框失败: ' + String(err));
+    }
+  } else {
+    // Browser fallback
+    document.getElementById('fileInput').click();
+  }
+}
+
+// Called when user selects files via <input> (browser fallback only)
+async function handleFileInput(fl) {
+  if (!fl || !fl.length) return;
+  await processFiles(Array.from(fl));
+  document.getElementById('fileInput').value = '';
+}
+
+// Check if file path already exists in the list
+function isFilePathExists(filePath) {
+  if (!filePath) return false;
+  return S.files.some(f => f.path && f.path.toLowerCase() === filePath.toLowerCase());
+}
+
+// Process FileData array from Rust (base64 data URLs)
+async function processFileDataList(fileDataList) {
+  let added = 0;
+  let skipped = 0;
+  let processed = 0;
+  const total = fileDataList.length;
+  
+  for (const fd of fileDataList) {
+    // Update progress
+    processed++;
+    updateLoadingProgress(processed, total);
+    
+    // Skip duplicate files
+    if (fd.path && isFilePathExists(fd.path)) {
+      console.log('Skipping duplicate file:', fd.path);
+      skipped++;
+      continue;
+    }
+    try {
+      const r = await loadFileFromDataUrl(fd.name, fd.dataUrl, fd.size, fd.ext, fd.path);
+      if (r) {
+        // Add path to file objects for future duplicate checking
+        if (Array.isArray(r)) {
+          r.forEach(f => { if (fd.path) f.path = fd.path; });
+          S.files.push(...r); 
+          added += r.length; 
+        } else {
+          if (fd.path) r.path = fd.path;
+          S.files.push(r); 
+          added++; 
+        }
+      }
+    } catch (err) {
+      console.error('Load file error:', fd.name, err);
+    }
+  }
+  renderFileList(); updatePreview(); updatePrintBtn();
+  if (added > 0) {
+    var autoAmt = S.files.slice(-added).filter(f => f.amount > 0).length;
+    var totalAmount = S.files.slice(-added).reduce((sum, f) => sum + (f.amount || 0), 0);
+    var msg = '已添加 ' + added + ' 张发票';
+    if (autoAmt > 0) msg += '，' + autoAmt + ' 张已自动识别金额，总金额 ¥' + totalAmount.toLocaleString();
+    if (skipped > 0) msg += '，跳过 ' + skipped + ' 个重复文件';
+    toast(msg);
+  } else if (skipped > 0) {
+    toast('跳过 ' + skipped + ' 个重复文件');
+  }
+}
+
+// Process an array of File objects
+async function processFiles(files) {
+  showLoading('载入 ' + files.length + ' 个文件...');
+  let added = 0;
+  let skipped = 0;
+  
+  // 过滤重复文件
+  const newFiles = [];
+  for (const f of files) {
+    if (isFilePathExists(f.path || f.name)) {
+      console.log('Skipping duplicate file:', f.name);
+      skipped++;
+    } else {
+      newFiles.push(f);
+    }
+  }
+  
+  // 分批并行处理，每批3个文件
+  const batchSize = 3;
+  for (let i = 0; i < newFiles.length; i += batchSize) {
+    const batch = newFiles.slice(i, i + batchSize);
+    const promises = batch.map(f => loadFile(f).then(r => ({ f, r })));
+    const results = await Promise.all(promises);
+    
+    for (const { f, r } of results) {
+      if (r) {
+        if (Array.isArray(r)) {
+          r.forEach(fileObj => { fileObj.path = f.path || f.name; });
+          S.files.push(...r); added += r.length;
+        } else {
+          r.path = f.path || f.name;
+          S.files.push(r); added++;
+        }
+      }
+    }
+    
+    // 更新进度
+    const progress = Math.min(i + batchSize, newFiles.length);
+    showLoading('载入 ' + progress + '/' + newFiles.length + ' 个文件...');
+    
+    // 让出主线程，避免UI卡顿
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  
+  hideLoading(); renderFileList(); updatePreview(); updatePrintBtn();
+  if (added > 0) {
+    var msg = '已添加 ' + added + ' 张发票';
+    if (skipped > 0) msg += '，跳过 ' + skipped + ' 个重复文件';
+    toast(msg);
+  } else if (skipped > 0) {
+    toast('跳过 ' + skipped + ' 个重复文件');
+  }
+}
+
+// Load a single File object
+function loadFile(file) {
+  return new Promise(resolve => {
+    const ext = file.name.split('.').pop().toLowerCase();
+    const id = 'f' + Date.now() + Math.random().toString(36).slice(2);
+
+    // PDF — render with PDF.js
+    if (ext === 'pdf') {
+      if (!window.pdfjsLib) {
+        toast('PDF.js 尚未加载，请稍后重试');
+        resolve(null); return;
+      }
+      const url = URL.createObjectURL(file);
+      pdfjsLib.getDocument({ 
+        url, 
+        disableFontFace: true,
+        useSystemFonts: true,
+        isEvalSupported: false,
+        verbosity: 0,
+        enableXfa: true,
+        maxImageSize: 1024 * 1024 * 2,
+        nativeImageDecoderSupport: pdfjsLib.NativeImageDecoding.DISPLAY,
+        stopAtErrors: false,
+        ignoreErrors: true,
+        cMapUrl: 'cmaps/',
+        cMapPacked: true
+      }).promise.then(async pdf => {
+        const results = [];
+        for (let p = 1; p <= pdf.numPages; p++) {
+          const page = await pdf.getPage(p);
+          const vp = page.getViewport({ scale: 3.0 });
+          const canvas = document.createElement('canvas');
+          canvas.width = vp.width; canvas.height = vp.height;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          await page.render({ 
+            canvasContext: ctx, 
+            viewport: vp,
+            enableWebGL: false,
+            useCORS: false
+          }).promise;
+          const previewUrl = canvas.toDataURL('image/jpeg', 0.85);
+          var textContent = await page.getTextContent({
+            includeMarkedContent: false,
+            disableCombineTextItems: true
+          });
+          var amount = extractInvoiceAmount(textContent);
+          results.push({
+            id: id+'_p'+p,
+            name: pdf.numPages>1 ? file.name.replace(/\.pdf$/i,'')+'_第'+p+'页.pdf' : file.name,
+            size: file.size, type:'pdf', checked:true, previewUrl,
+            copies:1, rotation:0, note:'', amount:amount, img:null,
+            ow:vp.width, oh:vp.height
+          });
+        }
+        URL.revokeObjectURL(url);
+        resolve(results);
+      }).catch(err => {
+        console.error('PDF load error:', err);
+        toast('PDF 加载失败: ' + file.name);
+        resolve(null);
+      });
+    }
+    // Image files
+    else if (['jpg','jpeg','png','bmp','webp','tiff','tif'].includes(ext)) {
+      const reader = new FileReader();
+      reader.onload = async e => {
+        const img = new Image(); img.src = e.target.result;
+        await new Promise(r => { img.onload = r; });
+        resolve({
+          id, name:file.name, size:file.size, type:ext, checked:true,
+          previewUrl:e.target.result, copies:1, rotation:0, note:'', amount:0, img,
+          ow:img.naturalWidth, oh:img.naturalHeight
+        });
+      };
+      reader.onerror = () => { toast('读取失败: ' + file.name); resolve(null); };
+      reader.readAsDataURL(file);
+    }
+    else {
+      toast('不支持的格式: ' + ext);
+      resolve(null);
+    }
+  });
+}
+
+// Load file from base64 data URL (returned by Rust backend)
+function loadFileFromDataUrl(name, dataUrl, size, ext, filePath) {
+  return new Promise(resolve => {
+    const id = 'f' + Date.now() + Math.random().toString(36).slice(2);
+
+    // Handle error entries from backend
+    if (ext === 'error') {
+      console.error(`[File Error] ${name}`);
+      toast(name);
+      resolve(null);
+      return;
+    }
+    
+    // PDF — try Windows native rendering first, fallback to PDF.js
+    if (ext === 'pdf') {
+      // If we have a file path and are in Tauri, try WinRT rendering
+      if (isTauri && invoke && filePath) {
+        console.log('[PDF] Trying WinRT native rendering for:', filePath);
+        invoke('render_pdf_pages', { pdfPath: filePath, dpi: 300 }).then(async pages => {
+          if (pages && pages.length > 0) {
+            console.log('[PDF] WinRT rendering succeeded, pages:', pages.length);
+            const results = [];
+            for (var p = 0; p < pages.length; p++) {
+              var pg = pages[p];
+              var img = new Image(); img.src = pg.imageDataUrl;
+              await new Promise(r => { img.onload = r; });
+              results.push({
+                id: id+'_p'+(p+1),
+                name: pages.length>1 ? name.replace(/\.pdf$/i,'')+'_第'+(p+1)+'页.pdf' : name,
+                size: size, type:'pdf', checked:true, previewUrl: pg.imageDataUrl,
+                copies:1, rotation:0, note:'', amount:0, img,
+                ow:img.naturalWidth, oh:img.naturalHeight
+              });
+            }
+            // Try to auto-extract amounts via PDF.js text extraction
+            if (dataUrl) {
+              try {
+                var amounts = await tryExtractPdfAmounts(dataUrl, pages.length);
+                for (var k = 0; k < amounts.length && k < results.length; k++) {
+                  if (amounts[k] > 0) results[k].amount = amounts[k];
+                }
+              } catch(e) { console.warn('[金额提取] WinRT路径PDF.js提取失败:', e); }
+            }
+            resolve(results.length === 1 ? results[0] : results);
+            return;
+          }
+          // Fallback to PDF.js
+          console.warn('[PDF] WinRT returned empty, falling back to PDF.js');
+          loadPdfFromDataUrl(name, dataUrl, size, id, resolve);
+        }).catch(err => {
+          // WinRT failed, fallback to PDF.js
+          console.error('[PDF] WinRT rendering failed, falling back to PDF.js:', err);
+          loadPdfFromDataUrl(name, dataUrl, size, id, resolve);
+        });
+        return;
+      }
+      // No file path or not in Tauri, use PDF.js
+      console.log('[PDF] Using PDF.js (no filePath or not in Tauri)');
+      loadPdfFromDataUrl(name, dataUrl, size, id, resolve);
+    }
+    // Image files (including extracted OFD images)
+    else {
+      console.log(`[Image] Loading ${ext} file: ${name}, size: ${size}`);
+      const img = new Image(); 
+      img.src = dataUrl;
+      img.onload = () => {
+        console.log(`[Image] Loaded successfully: ${name}, dimensions: ${img.naturalWidth}x${img.naturalHeight}`);
+        resolve({
+          id, name, size, type:ext, checked:true,
+          previewUrl: dataUrl, copies:1, rotation:0, note:'', amount:0, img,
+          ow:img.naturalWidth, oh:img.naturalHeight
+        });
+      };
+      img.onerror = (err) => { 
+        console.error(`[Image] Load failed: ${name}, error:`, err);
+        toast('图片加载失败: ' + name); 
+        resolve(null); 
+      };
+    }
+  });
+}
+
+// PDF.js fallback for loading PDF from data URL
+function loadPdfFromDataUrl(name, dataUrl, size, id, resolve) {
+  if (!window.pdfjsLib) {
+    toast('PDF.js 尚未加载，请稍后重试');
+    resolve(null); return;
+  }
+  var raw = dataUrlToUint8Array(dataUrl);
+  pdfjsLib.getDocument({ 
+    data: raw, 
+    disableFontFace: true,
+    useSystemFonts: true,
+    isEvalSupported: false,
+    verbosity: 0,
+    enableXfa: true,
+    maxImageSize: 1024 * 1024 * 2,
+    nativeImageDecoderSupport: pdfjsLib.NativeImageDecoding.DISPLAY,
+    stopAtErrors: false,
+    ignoreErrors: true,
+    cMapUrl: 'cmaps/',
+    cMapPacked: true
+  }).promise.then(async pdf => {
+    var results = [];
+    for (var p = 1; p <= pdf.numPages; p++) {
+      var page = await pdf.getPage(p);
+      var vp = page.getViewport({ scale: 3.0 });
+      var canvas = document.createElement('canvas');
+      canvas.width = vp.width; canvas.height = vp.height;
+      var ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ 
+        canvasContext: ctx, 
+        viewport: vp,
+        enableWebGL: false,
+        useCORS: false
+      }).promise;
+      var previewUrl = canvas.toDataURL('image/jpeg', 0.85);
+      var textContent = await page.getTextContent({
+        includeMarkedContent: false,
+        disableCombineTextItems: true
+      });
+      var amount = extractInvoiceAmount(textContent);
+      results.push({
+        id: id+'_p'+p,
+        name: pdf.numPages>1 ? name.replace(/\.pdf$/i,'')+'_第'+p+'页.pdf' : name,
+        size: size, type:'pdf', checked:true, previewUrl,
+        copies:1, rotation:0, note:'', amount:amount, img:null,
+        ow:vp.width, oh:vp.height
+      });
+    }
+    resolve(results.length === 1 ? results[0] : results);
+  }).catch(err => {
+    console.error('PDF load error:', err);
+    toast('PDF 加载失败: ' + name);
+    resolve(null);
+  });
+}
+
+// Convert data URL to Uint8Array
+function dataUrlToUint8Array(dataUrl) {
+  const base64 = dataUrl.split(',')[1] || dataUrl;
+  const binaryStr = atob(base64);
+  const bytes = new Uint8Array(binaryStr.length);
+  for (let i = 0; i < binaryStr.length; i++) bytes[i] = binaryStr.charCodeAt(i);
+  return bytes;
+}
+
+// =====================================================
+// Invoice amount auto-detection
+// =====================================================
+
+// Parse amount from PDF.js text content
+function extractInvoiceAmount(textContent) {
+  console.log('[Invoice Amount Detection] Starting extraction...');
+  
+  if (!textContent || !textContent.items || !textContent.items.length) {
+    console.log('[Invoice Amount Detection] No text content found');
+    return 0;
+  }
+  
+  var fullText = textContent.items.map(function(item) { return item.str; }).join(' ');
+  console.log('[Invoice Amount Detection] Full text content (first 2000 chars):');
+  console.log(fullText.substring(0, 2000));
+  console.log('[Invoice Amount Detection] Full text length:', fullText.length);
+  
+  // Check for key invoice keywords
+  var keywords = ['价税合计', '合计', '金额', '小写', '大写'];
+  keywords.forEach(function(kw) {
+    var idx = fullText.indexOf(kw);
+    if (idx >= 0) {
+      console.log('[Invoice Amount Detection] Found keyword "', kw, '" at position', idx);
+      console.log('[Invoice Amount Detection] Context around', kw, ':', fullText.substring(idx - 50, idx + 100));
+    } else {
+      console.log('[Invoice Amount Detection] Keyword "', kw, '" not found');
+    }
+  });
+  
+  // Priority patterns: 价税合计 > 合计 > 金额
+  var patterns = [
+    { name: '价税合计(小写)', pattern: /价税合计[（(]小写[）)]\s*[¥￥]?\s*([\d,，]+\.?\d*)/ },
+    { name: '价税合计+符号', pattern: /价税合计\s*[¥￥]\s*([\d,，]+\.?\d*)/ },
+    { name: '价税合计+数字', pattern: /价税合计\s+(\d+[,，]?\d*\.?\d*)/ },
+    { name: '合计+符号', pattern: /合\s*计\s*[¥￥]\s*([\d,，]+\.?\d*)/ },
+    { name: '金额', pattern: /[金]\s*额\s*[¥￥]?\s*([\d,，]+\.?\d*)/ },
+  ];
+  
+  for (var i = 0; i < patterns.length; i++) {
+    var p = patterns[i];
+    var match = fullText.match(p.pattern);
+    console.log('[Invoice Amount Detection] Pattern "', p.name, '" result:', match ? 'MATCHED: ' + match[0] : 'NO MATCH');
+    if (match && match[1]) {
+      var num = parseFloat(match[1].replace(/[,，]/g, ''));
+      console.log('[Invoice Amount Detection] Extracted number:', num);
+      if (!isNaN(num) && num > 0) {
+        var result = Math.round(num * 100) / 100;
+        console.log('[Invoice Amount Detection] Final result:', result);
+        return result;
+      }
+    }
+  }
+  
+  // Fallback: Find all amounts after "¥" symbols and take the largest one (usually the total)
+  console.log('[Invoice Amount Detection] Trying fallback: finding all ¥ amounts...');
+  var yenPattern = /[¥￥]\s*([\d,，]+\.?\d*)/g;
+  var allAmounts = [];
+  var match;
+  while ((match = yenPattern.exec(fullText)) !== null) {
+    var num = parseFloat(match[1].replace(/[,，]/g, ''));
+    if (!isNaN(num) && num > 0) {
+      allAmounts.push(num);
+      console.log('[Invoice Amount Detection] Found ¥ amount:', num);
+    }
+  }
+  
+  if (allAmounts.length > 0) {
+    // Take the largest amount (usually the total/价税合计)
+    var maxAmount = Math.round(Math.max.apply(null, allAmounts) * 100) / 100;
+    console.log('[Invoice Amount Detection] Fallback succeeded! Largest ¥ amount:', maxAmount);
+    return maxAmount;
+  }
+  
+  console.log('[Invoice Amount Detection] No amount found, returning 0');
+  return 0;
+}
+
+// Extract amounts from all pages of a PDF (via data URL)
+async function tryExtractPdfAmounts(dataUrl, pageCount) {
+  console.log('[PDF Amount Extraction] Starting extraction for', pageCount, 'pages');
+  
+  if (!window.pdfjsLib) {
+    console.log('[PDF Amount Extraction] PDF.js library not loaded');
+    return [];
+  }
+  
+  try {
+    console.log('[PDF Amount Extraction] Converting data URL to Uint8Array...');
+    var raw = dataUrlToUint8Array(dataUrl);
+    console.log('[PDF Amount Extraction] Data size:', raw.length, 'bytes');
+    
+    console.log('[PDF Amount Extraction] Loading PDF document...');
+    var pdf = await pdfjsLib.getDocument({
+      data: raw,
+      disableFontFace: false,
+      useSystemFonts: false,
+      isEvalSupported: true,
+      cMapUrl: 'cmaps/',
+      cMapPacked: true
+    }).promise;
+    
+    console.log('[PDF Amount Extraction] PDF loaded successfully, pages:', pdf.numPages);
+    
+    var amounts = [];
+    for (var p = 1; p <= pdf.numPages; p++) {
+      console.log('[PDF Amount Extraction] Processing page', p, '/', pdf.numPages);
+      var page = await pdf.getPage(p);
+      var textContent = await page.getTextContent();
+      console.log('[PDF Amount Extraction] Page', p, 'text items:', textContent.items ? textContent.items.length : 0);
+      var amount = extractInvoiceAmount(textContent);
+      amounts.push(amount);
+      console.log('[PDF Amount Extraction] Page', p, 'extracted amount:', amount);
+    }
+    
+    console.log('[PDF Amount Extraction] Completed, amounts:', amounts);
+    return amounts;
+  } catch(e) {
+    console.error('[PDF Amount Extraction] PDF文字提取失败:', e);
+    console.error('[PDF Amount Extraction] Error stack:', e.stack);
+    return [];
+  }
+}
+
+// Drag & Drop
+function handleDragOver(e) { e.preventDefault(); e.stopPropagation(); document.getElementById('dropZone').classList.add('drag-over'); }
+function handleDragLeave(e) { e.preventDefault(); e.stopPropagation(); document.getElementById('dropZone').classList.remove('drag-over'); }
+async function handleDrop(e) {
+  e.preventDefault(); e.stopPropagation();
+  document.getElementById('dropZone').classList.remove('drag-over');
+  if (e.dataTransfer.files && e.dataTransfer.files.length) {
+    await processFiles(Array.from(e.dataTransfer.files));
+  }
+}
+
+// =====================================================
+// File list management
+// =====================================================
+function renderFileList() {
+  const list = document.getElementById('fileList');
+  const sel = S.files.filter(f=>f.checked).length;
+  document.getElementById('fileCount').textContent = S.files.length + ' 张，已选 ' + sel;
+  var summaryEl = document.getElementById('amountSummary');
+  if (!S.files.length) { list.innerHTML=''; if(summaryEl) summaryEl.style.display='none'; updateAmountSummary(); return; }
+  if(summaryEl) summaryEl.style.display='flex';
+  list.innerHTML = S.files.map((f,i) => {
+    const cb = f.copies>1?`<span class="copy-badge">${f.copies}份</span>`:'';
+    const rb = f.rotation?`<span class="rot-badge">${f.rotation}°</span>`:'';
+    const ab = f.amount>0?`<span class="amt-badge">¥${f.amount.toFixed(2)}</span>`:'';
+    return `<div class="file-item" draggable="true" ondragstart="dStart(event,${i})" ondragover="dOver(event)" ondrop="dDrop(event,${i})" ondblclick="openInvModal(${i})">
+      <div class="file-check ${f.checked?'checked':''}" onclick="togCheck(${i})"></div>
+      <div class="file-thumb">${f.previewUrl?`<img src="${f.previewUrl}">`:'📄'}<div class="type-badge">${f.type==='jpeg'?'jpg':f.type}</div></div>
+      <div class="file-info"><div class="file-name" title="${f.name}">${f.name}</div><div class="file-meta">${fmtSize(f.size)}${cb}${rb}${ab}</div></div>
+      <div style="display:flex;gap:2px"><button class="ib" onclick="rotFile(${i})" title="旋转90°">↻</button><button class="ib danger" onclick="rmFile(${i})">✕</button></div>
+    </div>`;
+  }).join('');
+  updateAmountSummary();
+}
+function togCheck(i) { S.files[i].checked=!S.files[i].checked; renderFileList(); updatePreview(); }
+function toggleSelectAll() {
+  const allSelected = S.files.every(f => f.checked);
+  if (allSelected) {
+    S.files.forEach(f => f.checked = false);
+    document.getElementById('toggleSelectBtn').innerHTML = '◻';
+    document.getElementById('toggleSelectBtn').title = '全选';
+  } else {
+    S.files.forEach(f => f.checked = true);
+    document.getElementById('toggleSelectBtn').innerHTML = '☑';
+    document.getElementById('toggleSelectBtn').title = '取消全选';
+  }
+  renderFileList();
+  updatePreview();
+}
+function deleteSelected() { if(!S.files.some(f=>f.checked))return; S.files=S.files.filter(f=>!f.checked); renderFileList(); updatePreview(); updatePrintBtn(); }
+// Sort states
+let sortAmountAsc = true;
+let sortNameAsc = true;
+function sortByAmount() {
+  S.files.sort((a, b) => {
+    const amtA = a.amount || 0;
+    const amtB = b.amount || 0;
+    return sortAmountAsc ? amtA - amtB : amtB - amtA;
+  });
+  sortAmountAsc = !sortAmountAsc;
+  sortNameAsc = true; // Reset name sort state
+  document.getElementById('sortAmountBtn').title = sortAmountAsc ? '按金额升序' : '按金额降序';
+  renderFileList();
+  updatePreview();
+}
+function sortByName() {
+  S.files.sort((a, b) => {
+    const nameA = a.name.toLowerCase();
+    const nameB = b.name.toLowerCase();
+    return sortNameAsc ? nameA.localeCompare(nameB) : nameB.localeCompare(nameA);
+  });
+  sortNameAsc = !sortNameAsc;
+  sortAmountAsc = true; // Reset amount sort state
+  document.getElementById('sortNameBtn').title = sortNameAsc ? '按名称升序' : '按名称降序';
+  renderFileList();
+  updatePreview();
+}
+function rmFile(i) { S.files.splice(i,1); renderFileList(); updatePreview(); updatePrintBtn(); }
+function rotFile(i) { S.files[i].rotation=(S.files[i].rotation+90)%360; renderFileList(); updatePreview(); }
+function clearAll() { if(!S.files.length)return; if(!confirm('确认清除所有发票？'))return; S.files=[]; renderFileList(); updatePreview(); updatePrintBtn(); }
+let dSrc=null;
+function dStart(e,i) { dSrc=i; e.dataTransfer.effectAllowed='move'; }
+function dOver(e) { e.preventDefault(); }
+function dDrop(e,i) { e.preventDefault(); if(dSrc===null||dSrc===i)return; const item=S.files.splice(dSrc,1)[0]; S.files.splice(i,0,item); dSrc=null; renderFileList(); updatePreview(); }
+
+// Amount statistics
+function updateAmountSummary() {
+  var el = document.getElementById('amountSummary');
+  if (!el) return;
+  var checked = S.files.filter(f => f.checked);
+  var total = checked.reduce((s, f) => s + (f.amount || 0), 0);
+  var withAmt = checked.filter(f => f.amount > 0).length;
+  el.innerHTML = checked.length > 0
+    ? `<span class="amt-count">${withAmt}/${checked.length} 张已填金额</span><span class="amt-total">¥${total.toFixed(2)}</span>`
+    : '';
+  // Also update statusbar
+  var stAmt = document.getElementById('stAmount');
+  if (stAmt) stAmt.textContent = total > 0 ? '¥' + total.toFixed(2) : '';
+}
+
+// Invoice modal
+function openInvModal(i) {
+  S.editIdx=i; const f=S.files[i];
+  document.getElementById('invModalBody').innerHTML=`
+    <div style="font-size:13px;padding:8px 10px;background:var(--surface2);border-radius:6px;margin-bottom:10px;display:flex;align-items:center;gap:8px">
+      <span>📄</span>
+      <span style="flex:1;cursor:pointer;color:var(--accent)" onclick="openFile('${f.name}')" title="点击打开文件">${f.name}</span>
+      <button class="btn btn-sm" onclick="openFileLocation('${f.name}')" title="打开文件位置" style="padding:2px 6px"><span style="font-size:14px">📁</span></button>
+    </div>
+    <div style="display:flex;gap:20px;">
+      <div style="flex:1;display:flex;align-items:center;gap:8px;"><label class="lbl" style="white-space:nowrap;">金额</label><div style="display:flex;gap:4px;align-items:center"><span style="font-size:14px;font-weight:600;color:var(--success)">¥</span><input type="number" id="mAmount" value="${f.amount||''}" min="0" step="0.01" placeholder="0.00" style="width:100px;text-align:right"></div></div>
+      <div style="flex:1;display:flex;align-items:center;gap:8px;"><label class="lbl" style="white-space:nowrap;">旋转</label><div class="ctrl"><select id="mRot"><option value="0" ${f.rotation===0?'selected':''}>不旋转</option><option value="90" ${f.rotation===90?'selected':''}>90°</option><option value="180" ${f.rotation===180?'selected':''}>180°</option><option value="270" ${f.rotation===270?'selected':''}>270°</option></select></div></div>
+    </div>`;
+  
+  // 渲染文件预览到弹窗中
+  renderInvPreview(f);
+  
+  document.getElementById('invModal').classList.remove('hidden');
+}
+
+// 渲染发票预览
+function renderInvPreview(file) {
+  const previewDiv = document.getElementById('invModalPreview');
+  
+  if (!file) {
+    previewDiv.innerHTML = '<div style="padding:20px;text-align:center;color:#999">暂无预览内容</div>';
+    return;
+  }
+  
+  // 尝试多种预览方式
+  let previewSrc = null;
+  
+  // 1. 优先使用 previewUrl（图片文件和PDF都会设置这个）
+  if (file.previewUrl) {
+    previewSrc = file.previewUrl;
+  }
+  // 2. 检查 pages 数组（某些PDF加载方式可能使用这个）
+  else if (file.pages && file.pages.length > 0 && file.pages[0].image) {
+    previewSrc = file.pages[0].image;
+  }
+  // 3. 检查 img 对象
+  else if (file.img && file.img.src) {
+    previewSrc = file.img.src;
+  }
+  
+  if (previewSrc) {
+    // A4横向比例是297:210 ≈ 1.414:1
+    // 根据容器宽度计算高度，保持A4横向比例
+    // 使用clientWidth而不是offsetWidth，确保获取正确的宽度
+    const containerWidth = previewDiv.clientWidth || 650; // 650是弹窗内容区域的大致宽度
+    const containerHeight = Math.max(300, Math.floor(containerWidth / 1.414)); // 最小高度300px
+    
+    previewDiv.innerHTML = `
+      <div id="invPreviewContainer" style="width:100%;height:${containerHeight}px;overflow:hidden;position:relative;background:#f5f5f5;">
+        <img id="invPreviewImg" src="${previewSrc}" style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);max-width:100%;max-height:100%;border-radius:4px;" />
+        <div id="invPreviewToggle" style="position:absolute;top:8px;right:8px;width:32px;height:32px;background:rgba(0,0,0,0.5);border-radius:6px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:16px;cursor:pointer;z-index:10;transition:all 0.2s;" title="自适应">🔍</div>
+      </div>
+    `;
+    // 添加切换图标点击事件
+    document.getElementById('invPreviewToggle').addEventListener('click', toggleZoomMode);
+    // 添加拖拽和滚轮缩放功能
+    initPreviewInteractions();
+    // 默认自适应
+    zoomPreview('fit');
+  } else {
+    previewDiv.innerHTML = '<div style="padding:20px;text-align:center;color:#999">无法预览此文件</div>';
+  }
+}
+
+// 当前缩放比例（0表示自适应模式）
+let currentScale = 0;
+
+// 切换自适应/100%模式
+function toggleZoomMode() {
+  const toggleBtn = document.getElementById('invPreviewToggle');
+  if (!toggleBtn) return;
+  
+  if (currentScale === 0) {
+    // 当前是自适应，切换到100%
+    zoomPreview(1);
+    // 更新图标和标题
+    toggleBtn.innerHTML = '📐';
+    toggleBtn.title = '100%';
+  } else {
+    // 当前是固定缩放，切换到自适应
+    zoomPreview('fit');
+    // 更新图标和标题
+    toggleBtn.innerHTML = '🔍';
+    toggleBtn.title = '自适应';
+  }
+}
+
+// 初始化预览交互（拖拽+滚轮缩放）
+function initPreviewInteractions() {
+  const container = document.getElementById('invPreviewContainer');
+  const img = document.getElementById('invPreviewImg');
+  
+  if (!container || !img) return;
+  
+  // 清除之前的事件监听器
+  container.removeEventListener('mousedown', startDrag);
+  container.removeEventListener('mousemove', onDrag);
+  container.removeEventListener('mouseup', stopDrag);
+  container.removeEventListener('mouseleave', stopDrag);
+  container.removeEventListener('wheel', onWheel);
+  
+  // 添加事件监听器
+  container.addEventListener('mousedown', startDrag);
+  container.addEventListener('mousemove', onDrag);
+  container.addEventListener('mouseup', stopDrag);
+  container.addEventListener('mouseleave', stopDrag);
+  container.addEventListener('wheel', onWheel, { passive: false });
+}
+
+// 拖拽状态
+let dragState = {
+  isDragging: false,
+  startX: 0,
+  startY: 0,
+  offsetX: 0,
+  offsetY: 0
+};
+
+// 从transform中提取当前偏移量
+function getTransformOffset() {
+  const img = document.getElementById('invPreviewImg');
+  if (!img) return { x: 0, y: 0 };
+  
+  const transform = img.style.transform || 'translate(-50%, -50%)';
+  const match = transform.match(/translate\(([^,]+),\s*([^)]+)\)/);
+  
+  if (match) {
+    return {
+      x: parseFloat(match[1]) || 0,
+      y: parseFloat(match[2]) || 0
+    };
+  }
+  return { x: 0, y: 0 };
+}
+
+function startDrag(e) {
+  const img = document.getElementById('invPreviewImg');
+  const container = document.getElementById('invPreviewContainer');
+  if (!img || !container) return;
+  
+  // 只有当图片可以拖拽时才允许拖拽
+  if (img.offsetWidth <= container.offsetWidth && img.offsetHeight <= container.offsetHeight) {
+    return;
+  }
+  
+  dragState.isDragging = true;
+  dragState.startX = e.clientX;
+  dragState.startY = e.clientY;
+  
+  const offset = getTransformOffset();
+  dragState.offsetX = offset.x;
+  dragState.offsetY = offset.y;
+  
+  img.style.cursor = 'grabbing';
+  e.preventDefault();
+}
+
+function onDrag(e) {
+  if (!dragState.isDragging) return;
+  
+  const img = document.getElementById('invPreviewImg');
+  const container = document.getElementById('invPreviewContainer');
+  if (!img || !container) return;
+  
+  const deltaX = e.clientX - dragState.startX;
+  const deltaY = e.clientY - dragState.startY;
+  
+  let newX = dragState.offsetX + deltaX;
+  let newY = dragState.offsetY + deltaY;
+  
+  // 限制拖拽范围
+  const maxX = Math.max(0, img.offsetWidth - container.offsetWidth);
+  const maxY = Math.max(0, img.offsetHeight - container.offsetHeight);
+  
+  newX = Math.max(-maxX, Math.min(0, newX));
+  newY = Math.max(-maxY, Math.min(0, newY));
+  
+  img.style.transform = `translate(${newX}px, ${newY}px)`;
+  
+  e.preventDefault();
+}
+
+function stopDrag() {
+  dragState.isDragging = false;
+  const img = document.getElementById('invPreviewImg');
+  if (img) {
+    img.style.cursor = 'grab';
+  }
+}
+
+// 鼠标滚轮缩放
+function onWheel(e) {
+  const img = document.getElementById('invPreviewImg');
+  const container = document.getElementById('invPreviewContainer');
+  if (!img || !container) return;
+  
+  e.preventDefault();
+  
+  const delta = e.deltaY > 0 ? -0.1 : 0.1;
+  let newScale = currentScale + delta;
+  
+  // 获取鼠标相对于图片的位置
+  const rect = container.getBoundingClientRect();
+  const mouseX = e.clientX - rect.left;
+  const mouseY = e.clientY - rect.top;
+  
+  // 限制缩放范围：最小为自适应(0)，最大为300%(3)
+  if (currentScale === 0) {
+    // 当前是自适应模式
+    if (delta > 0) {
+      // 向上滚动，从自适应放大到100%
+      newScale = 1;
+    } else {
+      // 向下滚动，已经是最小，保持自适应
+      return;
+    }
+  } else {
+    // 当前是固定缩放比例
+    if (newScale < 1) {
+      // 缩小到小于100%，切换到自适应模式
+      newScale = 0;
+    } else {
+      // 限制在100%到300%之间
+      newScale = Math.min(3, newScale);
+    }
+  }
+  
+  if (newScale !== currentScale) {
+    const oldScale = currentScale || 1; // 如果是自适应模式，使用1作为基准
+    currentScale = newScale;
+    
+    if (currentScale === 0) {
+      zoomPreview('fit');
+    } else {
+      zoomPreview(currentScale, mouseX, mouseY, oldScale);
+    }
+  }
+}
+
+// 预览缩放函数
+// scale: 缩放比例，'fit'表示自适应
+// mouseX, mouseY: 鼠标相对于容器的位置（用于以鼠标为固定点缩放）
+// oldScale: 之前的缩放比例（用于计算偏移量）
+function zoomPreview(scale, mouseX, mouseY, oldScale) {
+  const img = document.getElementById('invPreviewImg');
+  const container = document.getElementById('invPreviewContainer');
+  
+  if (!img || !container) return;
+  
+  if (scale === 'fit') {
+    // 自适应模式 - 恢复居中显示
+    currentScale = 0;
+    img.style.width = 'auto';
+    img.style.height = 'auto';
+    img.style.maxWidth = '100%';
+    img.style.maxHeight = '100%';
+    img.style.left = '50%';
+    img.style.top = '50%';
+    img.style.transform = 'translate(-50%, -50%)';
+    img.style.cursor = 'default';
+  } else {
+    // 固定缩放比例
+    currentScale = scale;
+    // 先获取图片原始尺寸
+    const tempImg = new Image();
+    tempImg.onload = function() {
+      const origWidth = tempImg.width;
+      const origHeight = tempImg.height;
+      
+      const newWidth = origWidth * scale;
+      const newHeight = origHeight * scale;
+      
+      // 设置图片尺寸
+      img.style.width = newWidth + 'px';
+      img.style.height = newHeight + 'px';
+      img.style.maxWidth = 'none';
+      img.style.maxHeight = 'none';
+      
+      // 如果图片比容器小，居中显示
+      if (newWidth <= container.offsetWidth && newHeight <= container.offsetHeight) {
+        img.style.left = '50%';
+        img.style.top = '50%';
+        img.style.transform = 'translate(-50%, -50%)';
+        img.style.cursor = 'default';
+      } else {
+        // 图片比容器大，允许拖拽
+        
+        let offsetX, offsetY;
+        
+        // 如果提供了鼠标位置和旧缩放比例，以鼠标为固定点计算新位置
+        if (mouseX !== undefined && mouseY !== undefined && oldScale !== undefined && oldScale > 0) {
+          // 获取当前图片位置
+          const currentOffset = getTransformOffset();
+          
+          // 计算鼠标在图片上的原始位置
+          const imgMouseX = mouseX - currentOffset.x;
+          const imgMouseY = mouseY - currentOffset.y;
+          
+          // 计算缩放后的偏移量，保持鼠标位置不变
+          const scaleRatio = scale / oldScale;
+          offsetX = currentOffset.x + mouseX - imgMouseX * scaleRatio;
+          offsetY = currentOffset.y + mouseY - imgMouseY * scaleRatio;
+        } else {
+          // 否则居中显示
+          offsetX = (container.offsetWidth - newWidth) / 2;
+          offsetY = (container.offsetHeight - newHeight) / 2;
+        }
+        
+        // 限制在有效范围内
+        offsetX = Math.max(-(newWidth - container.offsetWidth), Math.min(0, offsetX));
+        offsetY = Math.max(-(newHeight - container.offsetHeight), Math.min(0, offsetY));
+        
+        img.style.left = 'auto';
+        img.style.top = 'auto';
+        img.style.transform = `translate(${offsetX}px, ${offsetY}px)`;
+        img.style.cursor = 'grab';
+      }
+    };
+    tempImg.src = img.src;
+  }
+}
+function openFile(fileName) {
+  const f = S.files.find(file => file.name === fileName);
+  if (f && f.path && isTauri && invoke) {
+    invoke('open_url', { url: 'file://' + f.path }).catch(e => console.error(e));
+  }
+}
+function openFileLocation(fileName) {
+  const f = S.files.find(file => file.name === fileName);
+  if (f && f.path && isTauri && invoke) {
+    invoke('open_file_location', { filePath: f.path }).catch(e => console.error(e));
+  }
+}
+function closeInvModal() { 
+  document.getElementById('invModal').classList.add('hidden'); 
+}
+function confirmInvModal() { 
+  if(S.editIdx<0)return; 
+  const f=S.files[S.editIdx]; 
+  f.rotation=parseInt(document.getElementById('mRot').value)||0; 
+  var amtVal=parseFloat(document.getElementById('mAmount').value); 
+  f.amount=isNaN(amtVal)||amtVal<0?0:Math.round(amtVal*100)/100; 
+  closeInvModal(); 
+  renderFileList(); 
+}
+
+// =====================================================
+// Layout / Settings
+// =====================================================
+function setLayout(c,r,el) {
+  S.layout={cols:c,rows:r};
+  // 同步侧边栏 .go 选中状态
+  document.querySelectorAll('.go').forEach(e=>e.classList.remove('active'));
+  if(el&&el.classList.contains('go')) el.classList.add('active');
+  else {
+    // 如果没传el，尝试匹配预设
+    document.querySelectorAll('.go').forEach(function(e) {
+      if(parseInt(e.dataset.cols)===c&&parseInt(e.dataset.rows)===r) e.classList.add('active');
+    });
+  }
+  // 同步 toolbar 快捷按钮高亮
+  syncToolbarHighlight(c, r);
+  // 同步自定义输入
+  document.getElementById('customRows').value = r;
+  document.getElementById('customCols').value = c;
+  updatePreview();
+}
+function quickLayout(c,r) {
+  // 自动检测纸张方向：行>列→纵向，否则横向
+  var orient = r > c ? 'portrait' : 'landscape';
+  document.getElementById('orientation').value = orient;
+  // 同步侧边栏 .go 高亮
+  var goEl = null;
+  document.querySelectorAll('.go').forEach(function(e) {
+    if(parseInt(e.dataset.cols)===c&&parseInt(e.dataset.rows)===r) goEl=e;
+  });
+  setLayout(c,r,goEl);
+  // 同步自定义输入
+  document.getElementById('customRows').value = r;
+  document.getElementById('customCols').value = c;
+}
+function tgl(k,btn) {
+  S.feat[k]=!S.feat[k]; btn.classList.toggle('on',S.feat[k]); if(k==='watermark')document.getElementById('wmOpts').style.display=S.feat[k]?'block':'none'; if(k==='trimWhite'&&S.feat[k])processTrim(); updatePreview();
+}
+// 布局预设切换（自动检测方向，同步自定义输入）
+function setLayoutPreset(c, r, orient, el) {
+  // 自动检测方向：行>列→纵向，否则横向
+  if (!orient) orient = r > c ? 'portrait' : 'landscape';
+  document.getElementById('orientation').value = orient;
+  S.layout = { cols: c, rows: r };
+  // 同步侧边栏 .go 高亮
+  document.querySelectorAll('.go').forEach(function(e) { e.classList.remove('active'); });
+  if (el) el.classList.add('active');
+  // 同步 toolbar ql-btn 高亮
+  syncToolbarHighlight(c, r);
+  // 同步自定义输入
+  document.getElementById('customRows').value = r;
+  document.getElementById('customCols').value = c;
+  updatePreview();
+}
+
+// 自定义布局输入
+function applyCustomLayout() {
+  var r = Math.max(1, Math.min(10, parseInt(document.getElementById('customRows').value) || 1));
+  var c = Math.max(1, Math.min(10, parseInt(document.getElementById('customCols').value) || 1));
+  document.getElementById('customRows').value = r;
+  document.getElementById('customCols').value = c;
+  // 自动检测方向
+  var orient = r > c ? 'portrait' : 'landscape';
+  document.getElementById('orientation').value = orient;
+  S.layout = { cols: c, rows: r };
+  // 清除侧边栏预设高亮，除非匹配预设
+  document.querySelectorAll('.go').forEach(function(e) {
+    e.classList.remove('active');
+    if (parseInt(e.dataset.cols) === c && parseInt(e.dataset.rows) === r) e.classList.add('active');
+  });
+  // 同步 toolbar
+  syncToolbarHighlight(c, r);
+  updatePreview();
+}
+
+// 工具栏自定义布局弹窗（快速设置行×列）
+function showCustomLayoutModal() {
+  var r = S.layout.rows, c = S.layout.cols;
+  document.getElementById('customRows').value = r;
+  document.getElementById('customCols').value = c;
+  // 切换到排版面板并聚焦自定义输入
+  switchTab('settings', document.querySelectorAll('.sidebar-tab')[1]);
+  setTimeout(function() { document.getElementById('customRows').focus(); document.getElementById('customRows').select(); }, 100);
+}
+
+// 同步工具栏快捷按钮高亮
+function syncToolbarHighlight(c, r) {
+  document.querySelectorAll('.ql-btn').forEach(function(e) {
+    e.classList.remove('active');
+    if (!e.classList.contains('ql-custom') && parseInt(e.dataset.cols) === c && parseInt(e.dataset.rows) === r) {
+      e.classList.add('active');
+    }
+  });
+}
+
+// 手动改了纸张方向后，同步布局按钮高亮（不切换布局）
+function syncLayoutHighlight() {
+  var orient = document.getElementById('orientation').value;
+  var c = S.layout.cols, r = S.layout.rows;
+  // 侧边栏预设高亮
+  document.querySelectorAll('.go').forEach(function(e) {
+    e.classList.remove('active');
+    if (parseInt(e.dataset.cols) === c && parseInt(e.dataset.rows) === r) {
+      e.classList.add('active');
+    }
+  });
+  // 工具栏快捷按钮
+  syncToolbarHighlight(c, r);
+}
+
+function switchTab(n,el) {
+  document.querySelectorAll('.sidebar-tab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.sidebar-panel').forEach(p=>p.classList.add('hidden'));
+  el.classList.add('active');
+  document.getElementById('panel-'+n).classList.remove('hidden');
+}
+function onPaperChange() { document.getElementById('customPaperRow').style.display=document.getElementById('paperSize').value==='custom'?'flex':'none'; updatePreview(); }
+function onFitChange() { document.getElementById('customScaleRow').style.display=document.getElementById('fitMode').value==='custom'?'flex':'none'; updatePreview(); }
+function setMP(t,b,l,r) { [['marginTop','marginTopN',t],['marginBottom','marginBottomN',b],['marginLeft','marginLeftN',l],['marginRight','marginRightN',r]].forEach(([s,n,v])=>{document.getElementById(s).value=v;document.getElementById(n).value=v;}); updatePreview(); }
+function changeCopies(d) { const e=document.getElementById('copies'); e.value=Math.max(1,Math.min(99,parseInt(e.value)+d)); updatePreview(); }
+
+// Trim whitespace
+async function processTrim() {
+  showLoading('裁剪白边...');
+  for (const f of S.files) {
+    if (f.previewUrl && !f.trimmedUrl) { f.trimmedUrl = await trimImg(f.previewUrl); }
+  }
+  hideLoading(); updatePreview();
+}
+function trimImg(src) {
+  return new Promise(resolve => {
+    const img = new Image(); img.src = src;
+    img.onload = () => {
+      const c = document.createElement('canvas'); c.width=img.naturalWidth; c.height=img.naturalHeight;
+      const ctx = c.getContext('2d'); ctx.drawImage(img,0,0);
+      const d = ctx.getImageData(0,0,c.width,c.height).data;
+      let top=0,bottom=c.height,left=0,right=c.width;
+      const th=245;
+      for(;top<bottom;top++) for(let x=0;x<c.width;x++){const i=(top*c.width+x)*4;if(d[i]<th||d[i+1]<th||d[i+2]<th){x=c.width;top=bottom;break;}}
+      for(;bottom>0;bottom--) for(let x=0;x<c.width;x++){const i=(bottom*c.width+x)*4;if(d[i]<th||d[i+1]<th||d[i+2]<th){x=c.width;break;}}
+      for(;left<right;left++) for(let y=top;y<=bottom;y++){const i=(y*c.width+left)*4;if(d[i]<th||d[i+1]<th||d[i+2]<th){y=bottom+1;break;}}
+      for(;right>0;right--) for(let y=top;y<=bottom;y++){const i=(y*c.width+right)*4;if(d[i]<th||d[i+1]<th||d[i+2]<th){y=bottom+1;break;}}
+      if(top>=bottom||left>=right){resolve(src);return;}
+      const p=5;top=Math.max(0,top-p);left=Math.max(0,left-p);bottom=Math.min(c.height-1,bottom+p);right=Math.min(c.width-1,right+p);
+      const c2=document.createElement('canvas');c2.width=right-left+1;c2.height=bottom-top+1;
+      c2.getContext('2d').drawImage(c,left,top,c2.width,c2.height,0,0,c2.width,c2.height);
+      resolve(c2.toDataURL('image/png'));
+    };
+  });
+}
+
+// =====================================================
+// Get settings
+// =====================================================
+function getSettings() {
+  const ps = document.getElementById('paperSize').value;
+  let pw, ph;
+  if (ps==='custom') { pw=parseFloat(document.getElementById('customW').value)||210; ph=parseFloat(document.getElementById('customH').value)||297; }
+  else { const p=PAPER[ps]||PAPER.A4; pw=p.w; ph=p.h; }
+  if (document.getElementById('orientation').value==='landscape') [pw,ph]=[ph,pw];
+  return {
+    paperW:pw, paperH:ph, cols:S.layout.cols, rows:S.layout.rows,
+    marginTop:parseFloat(document.getElementById('marginTop').value),
+    marginBottom:parseFloat(document.getElementById('marginBottom').value),
+    marginLeft:parseFloat(document.getElementById('marginLeft').value),
+    marginRight:parseFloat(document.getElementById('marginRight').value),
+    gapH:parseFloat(document.getElementById('gapH').value),
+    gapV:parseFloat(document.getElementById('gapV').value),
+    fitMode:document.getElementById('fitMode').value,
+    customScale:parseFloat(document.getElementById('customScale').value)/100,
+    colorMode:document.getElementById('colorMode').value,
+    globalRotation:document.getElementById('globalRotation').value,
+    cutline:S.feat.cutline, number:S.feat.number, border:S.feat.border,
+    borderWidth:1, borderColor:'#000000', trimWhite:S.feat.trimWhite,
+    watermark:S.feat.watermark,
+    watermarkText:document.getElementById('wmText').value,
+    watermarkOpacity:parseFloat(document.getElementById('wmOpacity').value)/100,
+    watermarkColor:document.getElementById('wmColor').value,
+    watermarkAngle:parseFloat(document.getElementById('wmAngle').value),
+    watermarkSize:parseFloat(document.getElementById('wmSize').value),
+    pageNum:S.feat.pageNum, printDate:S.feat.printDate,
+    copies:parseInt(document.getElementById('copies').value)||1,
+    collate:S.feat.collate, duplex:S.feat.duplex,
+    printerName:document.getElementById('printerSel').value||null
+  };
+}
+
+function getActiveFiles() {
+  let files = S.files.filter(f=>f.checked);
+  if (document.getElementById('pageOrder').value==='reverse') files=[...files].reverse();
+  const exp = [];
+  files.forEach(f => { for(let c=0;c<Math.max(1,f.copies);c++) exp.push(f); });
+  return exp;
+}
+
+function buildPages(files, settings) {
+  const perPage = settings.cols * settings.rows;
+  const pages = [];
+  for (let i=0; i<files.length; i+=perPage) pages.push(files.slice(i,i+perPage));
+  return pages;
+}
+
+// =====================================================
+// Preview
+// =====================================================
+function updatePreview() {
+  const files = getActiveFiles();
+  document.getElementById('stFiles').textContent = S.files.filter(f=>f.checked).length + ' 张';
+  document.getElementById('stLayout').textContent = S.layout.rows+'×'+S.layout.cols;
+  const ps=document.getElementById('paperSize').value;
+  document.getElementById('stPaper').textContent = ps + ' ' + (document.getElementById('orientation').value==='portrait'?'纵':'横');
+
+  if (!files.length) {
+    document.getElementById('emptyState').style.display='flex';
+    document.getElementById('previewPages').style.display='none';
+    document.getElementById('pageNav').style.display='none';
+    document.getElementById('pageInfo').textContent='— / —';
+    document.getElementById('prevBtn').disabled=true; document.getElementById('nextBtn').disabled=true;
+    document.getElementById('stPages').textContent='0 页'; return;
+  }
+  const settings = getSettings();
+  const pages = buildPages(files, settings);
+  S.totalPages=pages.length;
+  S.currentPage=Math.max(0,Math.min(S.currentPage,pages.length-1));
+  document.getElementById('stPages').textContent=pages.length+' 页';
+  renderPage(pages[S.currentPage], S.currentPage, pages.length, settings);
+  updatePageDots(pages.length);
+}
+
+function renderPage(pageFiles, pi, total, s) {
+  const {paperW,paperH,cols,rows,marginTop,marginBottom,marginLeft,marginRight,gapH,gapV} = s;
+  const pw=paperW*MM2PX, ph=paperH*MM2PX;
+  const wrap=document.getElementById('previewWrap');
+  var scale;
+  if(S.viewZoom===0||document.getElementById('zoomSel').value==='fit'){
+    scale=Math.min((wrap.clientWidth-40)/pw,(wrap.clientHeight-40)/ph,1.2);
+  } else {
+    scale=S.viewZoom/100;
+  }
+  const dw=Math.round(pw*scale), dh=Math.round(ph*scale);
+  const mt=marginTop*MM2PX,mb=marginBottom*MM2PX,ml=marginLeft*MM2PX,mr=marginRight*MM2PX,gh=gapH*MM2PX,gv=gapV*MM2PX;
+  // Per-slot margins: each invoice has its own margin, not just page-level
+  const sw=(pw-cols*(ml+mr)-(cols-1)*gh)/cols, sh=(ph-rows*(mt+mb)-(rows-1)*gv)/rows;
+
+  let html='';
+  for(let r=0;r<rows;r++) for(let c=0;c<cols;c++) {
+    const si=r*cols+c, f=pageFiles?pageFiles[si]:null;
+    const sx=(c*(sw+ml+mr+gh))*scale, sy=(r*(sh+mt+mb+gv))*scale;
+    // Invoice image offset within slot: apply per-slot margin
+    const imgX=sx+ml*scale, imgY=sy+mt*scale;
+    const imgW=sw*scale, imgH=sh*scale;
+    let inner='';
+    if(f&&f.previewUrl) {
+      const src=S.feat.trimWhite&&f.trimmedUrl?f.trimmedUrl:f.previewUrl;
+      let rot=0;
+      if(s.globalRotation==='auto'){const isSlotL=sw>sh,isImgL=(f.ow||1)>(f.oh||1);rot=(isSlotL!==isImgL)?(f.rotation+90)%360:f.rotation;}
+      else rot=((parseInt(s.globalRotation)||0)+f.rotation)%360;
+      const filt=s.colorMode==='grayscale'?'filter:grayscale(1);':s.colorMode==='bw'?'filter:grayscale(1) contrast(1.5);':'';
+      const fit=s.fitMode==='fill'?'cover':'contain';
+      const bdr=s.border?`box-shadow:inset 0 0 0 1px #000;`:`box-shadow:inset 0 0 0 0.5px rgba(0,0,0,0.1);`;
+      inner=`<img src="${src}" style="max-width:100%;max-height:100%;object-fit:${fit};${filt}${rot?'transform:rotate('+rot+'deg);':''}">`;
+      if(s.number) inner+=`<div class="slot-num">${pi*rows*cols+si+1}</div>`;
+      if(s.watermark&&s.watermarkText) {
+        const ws=Math.min(sw*scale,sh*scale)*0.15;
+        inner+=`<div class="watermark" style="color:${s.watermarkColor};opacity:${s.watermarkOpacity};font-size:${ws}px;transform:translate(-50%,-50%) rotate(${s.watermarkAngle}deg);top:50%;left:50%">${s.watermarkText}</div>`;
+      }
+      html+=`<div class="invoice-slot" style="position:absolute;left:${imgX}px;top:${imgY}px;width:${imgW}px;height:${imgH}px;${bdr}">${inner}</div>`;
+    } else {
+      inner=`<div class="slot-empty">空</div>`;
+      html+=`<div class="invoice-slot" style="position:absolute;left:${imgX}px;top:${imgY}px;width:${imgW}px;height:${imgH}px">${inner}</div>`;
+    }
+  }
+  if(s.cutline&&(cols>1||rows>1)) {
+    for(let r=1;r<rows;r++){const y=(r*(sh+mt+mb+gv)-gv/2)*scale;html+=`<div class="cut-line" style="top:${y}px"></div>`;}
+    for(let c=1;c<cols;c++){const x=(c*(sw+ml+mr+gh)-gh/2)*scale;html+=`<div class="cut-line-v" style="left:${x}px"></div>`;}
+  }
+  if(s.pageNum) html+=`<div style="position:absolute;bottom:5px;left:0;right:0;text-align:center;font-size:10px;color:#94a3b8">第 ${pi+1} 页 / 共 ${total} 页</div>`;
+
+  document.getElementById('previewPages').style.display='block';
+  document.getElementById('emptyState').style.display='none';
+  document.getElementById('previewPages').innerHTML=`<div class="preview-container" style="width:${dw}px;height:${dh}px"><div style="width:${dw}px;height:${dh}px;background:white;position:relative">${html}</div></div>`;
+  document.getElementById('pageInfo').textContent=`${pi+1} / ${total}`;
+  document.getElementById('prevBtn').disabled=pi===0;
+  document.getElementById('nextBtn').disabled=pi===total-1;
+  document.getElementById('pageNav').style.display='flex';
+}
+
+function updatePageDots(t) { const d=document.getElementById('pageDots'); if(t<=1){d.innerHTML='';return;} const m=Math.min(t,12); d.innerHTML=Array.from({length:m},(_,i)=>`<div class="page-dot ${i===S.currentPage?'active':''}" onclick="gotoPage(${i})"></div>`).join(''); }
+function prevPage() { if(S.currentPage>0){S.currentPage--;updatePreview();} }
+function nextPage() { if(S.currentPage<S.totalPages-1){S.currentPage++;updatePreview();} }
+function gotoPage(i) { S.currentPage=i; updatePreview(); }
+function changeZoom(d) {
+  var sel = document.getElementById('zoomSel');
+  // 当前缩放值
+  var cur;
+  if (sel.value === 'fit') {
+    // 从预览区实际缩放比推算
+    try {
+      var wrap = document.getElementById('previewWrap');
+      if (wrap) {
+        var ps = document.getElementById('paperSize').value;
+        var pw, ph;
+        if (ps === 'custom') { pw = parseFloat(document.getElementById('customW').value) || 210; ph = parseFloat(document.getElementById('customH').value) || 297; }
+        else { var p = PAPER[ps] || PAPER.A4; pw = p.w; ph = p.h; }
+        if (document.getElementById('orientation').value === 'landscape') { var tmp = pw; pw = ph; ph = tmp; }
+        var fitScale = Math.min((wrap.clientWidth - 40) / (pw * MM2PX), (wrap.clientHeight - 40) / (ph * MM2PX), 1.2);
+        cur = Math.round(fitScale * 100);
+      } else { cur = 100; }
+    } catch(e) { cur = 100; }
+  } else {
+    cur = parseInt(sel.value) || 100;
+  }
+  // 取所有数值选项并排序
+  var numericValues = [];
+  Array.from(sel.options).forEach(function(o) { var v = parseInt(o.value); if (!isNaN(v)) numericValues.push(v); });
+  numericValues.sort(function(a, b) { return a - b; });
+  // 找严格大于/小于当前值的下一个选项
+  var newVal = cur;
+  if (d > 0) {
+    for (var i = 0; i < numericValues.length; i++) { if (numericValues[i] > cur) { newVal = numericValues[i]; break; } }
+  } else {
+    for (var i = numericValues.length - 1; i >= 0; i--) { if (numericValues[i] < cur) { newVal = numericValues[i]; break; } }
+  }
+  sel.value = newVal;
+  S.viewZoom = newVal;
+  updatePreview();
+}
+function setZoom(v) {
+  if (v === 'fit') { S.viewZoom = 0; document.getElementById('zoomSel').value = 'fit'; }
+  else { S.viewZoom = parseInt(v) || 100; document.getElementById('zoomSel').value = v; }
+  updatePreview();
+}
+function updatePrintBtn() { document.getElementById('printBtn').disabled=!S.files.some(f=>f.checked); }
+
+// =====================================================
+// Render page to canvas (for PDF generation)
+// =====================================================
+function renderPageToCanvas(pageFiles, s) {
+  const {paperW,paperH,cols,rows,marginTop,marginBottom,marginLeft,marginRight,gapH,gapV} = s;
+  const DPI = 300;
+  const pxPerMm = DPI / 25.4;
+  const pw = Math.round(paperW * pxPerMm);
+  const ph = Math.round(paperH * pxPerMm);
+
+  const canvas = document.getElementById('renderCanvas');
+  canvas.width = pw; canvas.height = ph;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = 'white'; ctx.fillRect(0, 0, pw, ph);
+
+  const mt = marginTop * pxPerMm, mb = marginBottom * pxPerMm;
+  const ml = marginLeft * pxPerMm, mr = marginRight * pxPerMm;
+  const gh = gapH * pxPerMm, gv = gapV * pxPerMm;
+  // Per-slot margins: each invoice has its own margin
+  const sw = (pw - cols*(ml+mr) - (cols-1)*gh) / cols;
+  const sh = (ph - rows*(mt+mb) - (rows-1)*gv) / rows;
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const si = r * cols + c;
+      const f = pageFiles ? pageFiles[si] : null;
+      // Per-slot: each slot occupies (image + margin_left + margin_right) width
+      const sx = ml + c * (sw + ml + mr + gh);
+      const sy = mt + r * (sh + mt + mb + gv);
+
+      if (f && f.img) {
+        ctx.save();
+        ctx.beginPath(); ctx.rect(sx, sy, sw, sh); ctx.clip();
+
+        let rot = 0;
+        if (s.globalRotation === 'auto') {
+          const isSlotL = sw > sh, isImgL = (f.ow||1) > (f.oh||1);
+          rot = (isSlotL !== isImgL) ? (f.rotation+90)%360 : f.rotation;
+        } else { rot = ((parseInt(s.globalRotation)||0) + f.rotation) % 360; }
+
+        const imgW = f.ow || f.img.naturalWidth;
+        const imgH = f.oh || f.img.naturalHeight;
+        let drawW, drawH;
+        const eW = (rot===90||rot===270) ? imgH : imgW;
+        const eH = (rot===90||rot===270) ? imgW : imgH;
+
+        if (s.fitMode === 'fill') { drawW = sw; drawH = sh; }
+        else { const sc = Math.min(sw/eW, sh/eH); drawW = eW*sc; drawH = eH*sc; }
+
+        const drawX = sx + (sw - drawW) / 2;
+        const drawY = sy + (sh - drawH) / 2;
+
+        if (rot) {
+          const cx = sx + sw/2, cy = sy + sh/2;
+          ctx.translate(cx, cy); ctx.rotate(rot * Math.PI / 180); ctx.translate(-cx, -cy);
+        }
+
+        ctx.drawImage(f.img, drawX, drawY, drawW, drawH);
+
+        // Apply grayscale/bw
+        if (s.colorMode === 'grayscale' || s.colorMode === 'bw') {
+          const imgData = ctx.getImageData(sx, sy, Math.ceil(sw), Math.ceil(sh));
+          const data = imgData.data;
+          for (let i = 0; i < data.length; i += 4) {
+            const gray = 0.299*data[i] + 0.587*data[i+1] + 0.114*data[i+2];
+            if (s.colorMode === 'bw') { data[i]=data[i+1]=data[i+2] = gray>128?255:0; }
+            else { data[i]=data[i+1]=data[i+2] = gray; }
+          }
+          ctx.putImageData(imgData, sx, sy);
+        }
+        ctx.restore();
+      }
+      if (s.border) { ctx.strokeStyle='#000'; ctx.lineWidth=1; ctx.strokeRect(sx, sy, sw, sh); }
+      if (s.number && f) { ctx.fillStyle='rgba(0,0,0,0.5)'; ctx.font='11px sans-serif'; ctx.fillText(String(si+1), sx+sw-18, sy+14); }
+    }
+  }
+
+  // Cut lines
+  if (s.cutline && (cols>1||rows>1)) {
+    ctx.setLineDash([6,4]); ctx.strokeStyle='#94a3b8'; ctx.lineWidth=0.5;
+    for (let r=1;r<rows;r++) { const y=r*(sh+mt+mb+gv)-gv/2; ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(pw,y);ctx.stroke(); }
+    for (let c=1;c<cols;c++) { const x=c*(sw+ml+mr+gh)-gh/2; ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,ph);ctx.stroke(); }
+    ctx.setLineDash([]);
+  }
+
+  // Watermark
+  if (s.watermark && s.watermarkText) {
+    ctx.save();
+    const fontSize = Math.min(pw,ph)*0.08;
+    ctx.font = `900 ${fontSize}px sans-serif`;
+    ctx.fillStyle = s.watermarkColor; ctx.globalAlpha = s.watermarkOpacity;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.translate(pw/2, ph/2); ctx.rotate(s.watermarkAngle * Math.PI/180);
+    ctx.fillText(s.watermarkText, 0, 0);
+    ctx.restore();
+  }
+
+  return canvas.toDataURL('image/png');
+}
+
+// =====================================================
+// Print / PDF via Tauri backend
+// =====================================================
+async function doPrint() {
+  var files = getActiveFiles();
+  if (!files.length) { toast('请先添加发票！'); return; }
+
+  showLoading('正在渲染页面...');
+  try {
+    var s = getSettings();
+    var pages = buildPages(files, s);
+    var copies = s.copies;
+    var expandedPages = s.collate
+      ? Array(copies).fill(pages).flat()
+      : pages.flatMap(function(p){ return Array(copies).fill(p); });
+
+    var pageImages = [];
+    for (var i = 0; i < expandedPages.length; i++) {
+      document.getElementById('loadingText').textContent = '渲染第 ' + (i+1) + '/' + expandedPages.length + ' 页...';
+      pageImages.push(renderPageToCanvas(expandedPages[i], s));
+    }
+
+    if (isTauri && invoke) {
+      document.getElementById('loadingText').textContent = '正在生成PDF，请稍候...';
+      var printMode = document.getElementById('printMode').value;
+      var result = await invoke('generate_and_print', {
+        request: { pages: pageImages, paperW: s.paperW, paperH: s.paperH },
+        directPrint: printMode === 'direct'
+      });
+      hideLoading();
+      if (result.success) {
+        toast('🖨 ' + result.message);
+      } else {
+        toast('打印失败：' + result.message);
+      }
+    } else {
+      hideLoading();
+      fallbackPrint(pages, s);
+    }
+  } catch (err) {
+    hideLoading();
+    console.error('Print error:', err);
+    toast('打印出错：' + String(err));
+  }
+}
+
+async function savePdf() {
+  var files = getActiveFiles();
+  if (!files.length) { toast('请先添加发票！'); return; }
+
+  // 确定保存路径：优先使用已存目录，否则弹窗选择
+  var savePath = null;
+  var savedDir = getSaveDir();
+  if (isTauri && invoke) {
+    try {
+      var now = new Date();
+      var ts = now.getFullYear() + String(now.getMonth()+1).padStart(2,'0') + String(now.getDate()).padStart(2,'0') + '_' + String(now.getHours()).padStart(2,'0') + String(now.getMinutes()).padStart(2,'0') + String(now.getSeconds()).padStart(2,'0');
+      var defaultName = '发票打印_' + ts + '.pdf';
+      if (savedDir) {
+        // 已有保存目录，直接拼接路径，不弹窗
+        savePath = savedDir + '\\' + defaultName;
+        // 如果文件已存在，加序号
+        var base = savePath.replace('.pdf','');
+        var idx = 1;
+        // 注意：这里无法在前端检测文件是否存在，由 Rust 端处理覆盖
+      } else {
+        // 首次未设置目录，弹窗选择
+        savePath = await invoke('plugin:dialog|save', {
+          options: {
+            title: '保存发票PDF',
+            defaultPath: defaultName,
+            filters: [{ name: 'PDF文件', extensions: ['pdf'] }]
+          }
+        });
+        if (!savePath) return; // 用户取消
+        // 记住用户选择的目录
+        var dir = savePath.substring(0, savePath.lastIndexOf('\\'));
+        if (dir) setSaveDir(dir);
+      }
+    } catch(e) {
+      savePath = null;
+    }
+  }
+
+  showLoading('正在渲染页面...');
+  try {
+    var s = getSettings();
+    var pages = buildPages(files, s);
+    var pageImages = [];
+    for (var i = 0; i < pages.length; i++) {
+      document.getElementById('loadingText').textContent = '渲染第 ' + (i+1) + '/' + pages.length + ' 页...';
+      pageImages.push(renderPageToCanvas(pages[i], s));
+    }
+
+    if (isTauri && invoke) {
+      document.getElementById('loadingText').textContent = '正在生成PDF...';
+      var autoOpen = S.feat.autoOpenPdf;
+      var result = await invoke('save_pdf', {
+        request: { pages: pageImages, paperW: s.paperW, paperH: s.paperH },
+        savePath: savePath,
+        autoOpen: autoOpen
+      });
+      if (result.success) {
+        toast('✅ PDF已保存: ' + result.pdfPath);
+      } else {
+        toast('PDF生成失败：' + result.message);
+      }
+    } else {
+      fallbackPrint(pages, s);
+    }
+  } catch (err) {
+    console.error('PDF error:', err);
+    toast('PDF生成出错：' + String(err));
+  }
+  hideLoading();
+}
+
+function fallbackPrint(pages, s) {
+  const files = getActiveFiles();
+  const w = window.open('', '_blank');
+  if (!w) { alert('弹出窗口被阻止'); return; }
+  let html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>发票打印</title><style>*{margin:0;padding:0;box-sizing:border-box}@page{size:${s.paperW}mm ${s.paperH}mm;margin:0}body{background:white}.page{width:${s.paperW}mm;height:${s.paperH}mm;position:relative;page-break-after:always;background:white;overflow:hidden}.slot{position:absolute;overflow:hidden;display:flex;align-items:center;justify-content:center}.slot img{max-width:100%;max-height:100%;object-fit:contain}</style></head><body>`;
+  const expanded = s.collate ? Array(s.copies).fill(pages).flat() : pages.flatMap(p => Array(s.copies).fill(p));
+  expanded.forEach(page => {
+    html += `<div class="page">`;
+    const mt=s.marginTop,mb=s.marginBottom,ml=s.marginLeft,mr=s.marginRight;
+    const slotW=(s.paperW-s.cols*(ml+mr)-(s.cols-1)*s.gapH)/s.cols;
+    const slotH=(s.paperH-s.rows*(mt+mb)-(s.rows-1)*s.gapV)/s.rows;
+    for(let r=0;r<s.rows;r++) for(let c=0;c<s.cols;c++) {
+      const f=page[r*s.cols+c];
+      const x=ml+c*(slotW+ml+mr+s.gapH), y=mt+r*(slotH+mt+mb+s.gapV);
+      if(f&&f.previewUrl) {
+        const src=S.feat.trimWhite&&f.trimmedUrl?f.trimmedUrl:f.previewUrl;
+        html+=`<div class="slot" style="left:${x}mm;top:${y}mm;width:${slotW}mm;height:${slotH}mm"><img src="${src}"></div>`;
+      }
+    }
+    html += `</div>`;
+  });
+  html += `</body></html>`;
+  w.document.write(html); w.document.close();
+  w.onload = () => setTimeout(() => w.print(), 500);
+}
+
+// =====================================================
+// Printer list
+// =====================================================
+async function refreshPrinters() {
+  if (!isTauri || !invoke) { toast('仅在桌面模式下可用'); return; }
+  try {
+    const printers = await invoke('get_printers');
+    const sel = document.getElementById('printerSel');
+    sel.innerHTML = '<option value="">默认打印机</option>';
+    printers.forEach(p => { sel.innerHTML += `<option value="${p.name}" ${p.isDefault?'selected':''}>${p.name}${p.isDefault?' (默认)':''}</option>`; });
+    toast('已刷新打印机列表');
+  } catch(e) { toast('获取打印机列表失败'); }
+}
+
+// =====================================================
+// Save settings
+// =====================================================
+// Preferences toggle
+function tglPref(k, btn) {
+  S.feat[k] = !S.feat[k];
+  btn.classList.toggle('on', S.feat[k]);
+}
+
+// Save directory
+function getSaveDir() {
+  try { return localStorage.getItem('fapiao-save-dir') || ''; } catch(e) { return ''; }
+}
+function setSaveDir(dir) {
+  try { localStorage.setItem('fapiao-save-dir', dir); } catch(e) {}
+  document.getElementById('saveDir').value = dir;
+}
+async function pickSaveDir() {
+  if (isTauri && invoke) {
+    try {
+      var result = await invoke('plugin:dialog|open', {
+        options: { directory: true, title: '选择PDF保存目录' }
+      });
+      if (result) {
+        setSaveDir(result);
+        toast('保存目录已设置');
+      }
+    } catch(e) { toast('选择目录失败: ' + String(e)); }
+  }
+}
+function clearSaveDir() {
+  setSaveDir('');
+  toast('已清除保存目录');
+}
+
+// Invoice verification
+async function verifyInvoice() {
+  var url = 'https://inv-veri.chinatax.gov.cn/';
+  if (isTauri && invoke) {
+    try {
+      await invoke('open_url', { url: url });
+    } catch(e) {
+      toast('打开查验网站失败: ' + String(e));
+    }
+  } else {
+    window.open(url, '_blank');
+  }
+}
+
+// Theme switch
+function applyTheme() {
+  var theme = document.getElementById('themeMode').value;
+  if (theme === 'dark') {
+    document.documentElement.classList.add('dark');
+  } else {
+    document.documentElement.classList.remove('dark');
+  }
+  // Persist to localStorage
+  try { localStorage.setItem('fapiao-theme', theme); } catch(e) {}
+}
+
+// Export settings to JSON file (%appdata%\fapiao\)
+async function exportSettings() {
+  var data = { layout: S.layout, feat: S.feat, paperSize: document.getElementById('paperSize').value, orientation: document.getElementById('orientation').value, copies: document.getElementById('copies').value, colorMode: document.getElementById('colorMode').value, printMode: document.getElementById('printMode').value, saveDir: getSaveDir(), watermark: { text: document.getElementById('wmText').value, opacity: document.getElementById('wmOpacity').value, color: document.getElementById('wmColor').value, angle: document.getElementById('wmAngle').value, size: document.getElementById('wmSize').value } };
+  var jsonStr = JSON.stringify(data, null, 2);
+  
+  if (isTauri && invoke) {
+    try {
+      var result = await invoke('save_settings_json', { settingsJson: jsonStr });
+      toast(result);
+    } catch (err) {
+      console.error('Save settings error:', err);
+      toast('保存失败: ' + String(err));
+    }
+  } else {
+    // Browser fallback
+    var blob = new Blob([jsonStr], { type: 'application/json' });
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = '发票打印设置.json'; a.click();
+    toast('设置已保存');
+  }
+}
+
+// Reset to defaults
+function resetSettings() {
+  if (!confirm('确认恢复所有默认设置？')) return;
+  // Reset state
+  S.layout = { cols: 1, rows: 2 };
+  S.feat = { cutline: true, number: false, border: false, trimWhite: false, watermark: false, collate: true, duplex: false, pageNum: false, printDate: false, confirmPrint: true, autoOpenPdf: true };
+  S.viewZoom = 0;
+  // Reset UI controls
+  document.getElementById('paperSize').value = 'A4';
+  document.getElementById('orientation').value = 'portrait';
+  document.getElementById('customRows').value = 2;
+  document.getElementById('customCols').value = 1;
+  document.getElementById('marginTop').value = 5; document.getElementById('marginTopN').value = 5;
+  document.getElementById('marginBottom').value = 5; document.getElementById('marginBottomN').value = 5;
+  document.getElementById('marginLeft').value = 5; document.getElementById('marginLeftN').value = 5;
+  document.getElementById('marginRight').value = 5; document.getElementById('marginRightN').value = 5;
+  document.getElementById('gapH').value = 3; document.getElementById('gapHN').value = 3;
+  document.getElementById('gapV').value = 3; document.getElementById('gapVN').value = 3;
+  document.getElementById('fitMode').value = 'fit';
+  document.getElementById('globalRotation').value = '0';
+  document.getElementById('copies').value = 1;
+  document.getElementById('colorMode').value = 'color';
+  document.getElementById('pageOrder').value = 'normal';
+  document.getElementById('customPaperRow').style.display = 'none';
+  document.getElementById('customScaleRow').style.display = 'none';
+  document.getElementById('wmOpts').style.display = 'none';
+  document.getElementById('zoomSel').value = 'fit';
+  // Reset toggles
+  document.getElementById('toggleCutline').classList.add('on');
+  document.getElementById('toggleNumber').classList.remove('on');
+  document.getElementById('toggleBorder').classList.remove('on');
+  document.getElementById('toggleTrimWhite').classList.remove('on');
+  document.getElementById('toggleWatermark').classList.remove('on');
+  document.getElementById('toggleCollate').classList.add('on');
+  document.getElementById('toggleDuplex').classList.remove('on');
+  document.getElementById('togglePageNum').classList.remove('on');
+  document.getElementById('toggleDate').classList.remove('on');
+  document.getElementById('toggleConfirm').classList.add('on');
+  document.getElementById('toggleAutoOpenPdf').classList.add('on');
+  document.getElementById('printMode').value = 'dialog';
+  document.getElementById('themeMode').value = 'light';
+  document.documentElement.classList.remove('dark');
+  try { localStorage.removeItem('fapiao-theme'); } catch(e) {}
+  try { localStorage.removeItem('fapiao-save-dir'); } catch(e) {}
+  document.getElementById('saveDir').value = '';
+  // Sync layout highlight
+  syncLayoutHighlight();
+  updatePreview();
+  toast('已恢复默认设置');
+}
+
+// =====================================================
+// Keyboard shortcuts
+// =====================================================
+document.addEventListener('keydown', e => {
+  if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.target.tagName==='TEXTAREA') return;
+  if(e.key==='ArrowLeft'||e.key==='ArrowUp'){e.preventDefault();prevPage();}
+  if(e.key==='ArrowRight'||e.key==='ArrowDown'){e.preventDefault();nextPage();}
+  if((e.ctrlKey||e.metaKey)&&e.key==='p'){e.preventDefault();doPrint();}
+  if((e.ctrlKey||e.metaKey)&&e.key==='o'){e.preventDefault();triggerUpload();}
+  if(e.key==='Escape'){closeInvModal();}
+});
+
+// Global drag & drop (browser fallback)
+document.body.addEventListener('dragover',e=>e.preventDefault());
+document.body.addEventListener('drop',e=>{e.preventDefault();if(e.dataTransfer.files.length)processFiles(Array.from(e.dataTransfer.files));});
+window.addEventListener('resize',()=>{if(S.files.length)updatePreview();});
+
+// Tauri drag & drop — Rust calls window._tauriFileDrop(paths) via eval()
+window._tauriFileDrop = function(paths) {
+  if (!Array.isArray(paths) || paths.length === 0) return;
+  (async function() {
+    try {
+      showLoading('读取 ' + paths.length + ' 个文件...');
+      var fileDataList = await invoke('open_invoice_files', { paths: paths });
+      hideLoading();
+      if (fileDataList && fileDataList.length > 0) {
+        await processFileDataList(fileDataList);
+      }
+    } catch(err) {
+      hideLoading();
+      toast('拖放文件读取失败: ' + String(err));
+    }
+  })();
+};
+
+// =====================================================
+// Load PDF.js — local first, CDN fallback
+// =====================================================
+(function(){
+  const s=document.createElement('script');
+  s.onerror = function() {
+    console.warn('Local PDF.js not found, trying CDN...');
+    const s2 = document.createElement('script');
+    s2.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+    s2.onload = function() { pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; console.log('PDF.js loaded from CDN'); };
+    s2.onerror = function() { console.error('PDF.js failed to load'); };
+    document.head.appendChild(s2);
+  };
+  s.onload = function() { pdfjsLib.GlobalWorkerOptions.workerSrc = 'pdf.worker.min.js'; console.log('PDF.js loaded from local'); };
+  s.src = 'pdf.min.js';
+  document.head.appendChild(s);
+})();
+
+// Auto-refresh printers in Tauri
+if(isTauri) refreshPrinters();
+
+// Restore theme on load
+(function(){
+  try {
+    var saved = localStorage.getItem('fapiao-theme');
+    if (saved === 'dark') {
+      document.getElementById('themeMode').value = 'dark';
+      document.documentElement.classList.add('dark');
+    }
+  } catch(e) {}
+})();
+
+// Init default orientation to landscape for 1x1 layout
+document.getElementById('orientation').value = 'portrait';
+
+// Restore save directory
+(function(){
+  try {
+    var dir = localStorage.getItem('fapiao-save-dir') || '';
+    document.getElementById('saveDir').value = dir;
+  } catch(e) {}
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "fapiao-print",
+  "version": "1.2.0",
+  "description": "电子发票批量打印工具 - Tauri 桌面应用",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/api": "^2",
+    "@tauri-apps/cli": "^2"
+  },
+  "dependencies": {
+    "pdfjs-dist": "^3.11.174"
+  }
+}
